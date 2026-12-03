@@ -60,9 +60,25 @@ Put the project manifest at `.kplr/config.json`. Run `kplr -C /path/to/project i
 
 Later, inspect the resolved container mounts and active bridges alongside the plan.
 
+## Skills and tools
+
+Run `kplr skills` to list the shared host catalog at `~/.agents/skills`. `kplr skills list <filter>` filters by name. Add selected skills to the recipe with `kplr skills add <name>...` and remove them with `kplr skills remove <name>...`.
+
+The recipe's `skills` array declares each skill and its access. For example, `{"skills":[{"name":"basecamp"},{"name":"shell-scripting","access":"rw"}]}` mounts Basecamp read-only and allows edits to the host shell-scripting skill. Use `kplr skills add --access rw <name>` to opt in to writes and `kplr skills add --access ro <name>` to restore read-only access. kplr resolves each selected host directory at launch and mounts it under `/home/sandbox/.agents/skills` for agent discovery. A selected skill missing from the host catalog prevents launch. `kplr inspect` shows its resolved source and access.
+
+If the recipe uses selected skills, list its Compose files in `docker_files` in merge order. kplr appends the skill mounts at launch. When moving a recipe to this field, remove its old manual skill binds.
+
+A skill gives the agent instructions and supporting files. A CLI, bridge, or credential it uses is a separate surface. Build container tools through the project's Dockerfile and list them in `tools.container` for inspection. A future tool picker should change installation or bridge configuration through the runtime that owns it.
+
+## Inference routes
+
+Inference describes how an agent sends model requests. A bridge is one way to reach an inference route when a credential or network connection belongs on the host. Each route declares the upstream protocol, destination, allowed model, and credential source. The adapter owns request validation, credential injection, and streaming for that protocol. An agent can also use a direct route where the recipe permits it.
+
+The current adapters are the Codex ChatGPT Responses bridge (`codex_inference`) and the OpenAI-compatible Chat Completions bridge (`openai_chat_inference`). Reuse the latter for another compatible service when its endpoint and credential flow match. Give genuinely different protocols or authentication flows their own adapter when a recipe needs them.
+
 ## Codex inference
 
-To enable the inference bridge, add `"codex_inference": {"model": "gpt-6.2-sol"}` to the project manifest. Export the launcher-provided `KPLR_INFERENCE_URL`, `KPLR_INFERENCE_TOKEN`, and `KPLR_INFERENCE_MODEL` into the Compose service. Point Codex at that URL as a Responses provider with the capability as its `env_key`. Keep the Mac's Codex credential store outside the container.
+To enable the Codex ChatGPT Responses bridge, add `"codex_inference": {"model": "gpt-6.2-sol"}` to the project manifest. Export the launcher-provided `KPLR_INFERENCE_URL`, `KPLR_INFERENCE_TOKEN`, and `KPLR_INFERENCE_MODEL` into the Compose service. Point Codex at that URL as a Responses provider with the capability as its `env_key`. Keep the Mac's Codex credential store outside the container.
 
 The bridge uses a file-backed personal ChatGPT login on the Mac, reloads host credentials for each request, and supports one model per project. It forwards streaming Responses requests to OpenAI and closes with the container. Codex on the Mac handles sign-in and token renewal. The project manifest and `kplr inspect` show the model and credential location without exposing credential values.
 

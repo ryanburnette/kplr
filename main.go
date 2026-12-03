@@ -69,8 +69,9 @@ type config struct {
 		Host      []string `json:"host"`
 		Container []string `json:"container"`
 	} `json:"tools"`
-	Mounts  []mount  `json:"mounts"`
-	Bridges []bridge `json:"bridges"`
+	Skills  []skillSelection `json:"skills"`
+	Mounts  []mount          `json:"mounts"`
+	Bridges []bridge         `json:"bridges"`
 }
 
 func main() {
@@ -101,7 +102,7 @@ func run(args []string, output io.Writer) error {
 	flags.SetOutput(output)
 	project := flags.String("C", ".", "project directory")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: kplr [-C directory] inspect | run [command ...]")
+		fmt.Fprintln(output, "Usage: kplr [-C directory] inspect | skills [command ...] | run [command ...]")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -120,7 +121,7 @@ func run(args []string, output io.Writer) error {
 		if len(args) != 1 {
 			return errors.New("inspect takes no command arguments")
 		}
-	case "run":
+	case "run", "skills":
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}
@@ -131,6 +132,9 @@ func run(args []string, output io.Writer) error {
 	cfg, err := readConfig(root)
 	if err != nil {
 		return err
+	}
+	if args[0] == "skills" {
+		return skillsCommand(root, cfg.Skills, args[1:], output)
 	}
 	if args[0] == "inspect" {
 		return inspect(output, root, cfg)
@@ -147,6 +151,10 @@ func run(args []string, output io.Writer) error {
 		return fmt.Errorf("create kplr runtime directory: %w", err)
 	}
 	defer os.RemoveAll(runtimeDir)
+	composeFiles, err := skillComposeFiles(root, runtimeDir, cfg)
+	if err != nil {
+		return err
+	}
 	bridgeContext := filepath.Join(runtimeDir, "gitbridge")
 	if err := writeBridgeContext(bridgeContext); err != nil {
 		return err
@@ -168,15 +176,16 @@ func run(args []string, output io.Writer) error {
 		chatRoute = string(encoded)
 	}
 	for name, value := range map[string]string{
-		"KPLR_CHAT_ROUTE":         chatRoute,
-		"KPLR_INFERENCE_MODEL":    model,
-		"KPLR_BASECAMP_ENABLED":   strconv.FormatBool(cfg.BasecampBridge),
-		"KPLR_FIREWALL_TABLE":     cfg.Runtime.FirewallTable,
-		"KPLR_BRIDGE_INTERFACE":   cfg.Runtime.BridgeInterface,
-		"KPLR_BINARY":             binary,
-		"KPLR_RUNTIME_DIR":        runtimeDir,
-		"KPLR_GIT_BRIDGE_CONTEXT": bridgeContext,
-		"KPLR_GIT_REPOSITORIES":   string(gitPolicy),
+		"KPLR_SKILL_COMPOSE_FILES": composeFiles,
+		"KPLR_CHAT_ROUTE":          chatRoute,
+		"KPLR_INFERENCE_MODEL":     model,
+		"KPLR_BASECAMP_ENABLED":    strconv.FormatBool(cfg.BasecampBridge),
+		"KPLR_FIREWALL_TABLE":      cfg.Runtime.FirewallTable,
+		"KPLR_BRIDGE_INTERFACE":    cfg.Runtime.BridgeInterface,
+		"KPLR_BINARY":              binary,
+		"KPLR_RUNTIME_DIR":         runtimeDir,
+		"KPLR_GIT_BRIDGE_CONTEXT":  bridgeContext,
+		"KPLR_GIT_REPOSITORIES":    string(gitPolicy),
 	} {
 		if err := os.Setenv(name, value); err != nil {
 			return fmt.Errorf("set runtime configuration %s: %w", name, err)
@@ -226,6 +235,9 @@ func readConfig(root string) (config, error) {
 			return cfg, fmt.Errorf("Docker file %q must be relative to the project", file)
 		}
 	}
+	if err := validateSkills(cfg.Skills); err != nil {
+		return cfg, err
+	}
 	for _, m := range cfg.Mounts {
 		if !path.IsAbs(m.Target) || (m.Access != "ro" && m.Access != "rw") {
 			return cfg, fmt.Errorf("mount %q requires an absolute target and ro or rw access", m.Name)
@@ -258,6 +270,19 @@ func inspect(output io.Writer, root string, cfg config) error {
 	}
 	for _, m := range cfg.Mounts {
 		fmt.Fprintf(w, "Mount\tdeclared %s\t%q → %q\n", m.Access, m.Name, m.Target)
+	}
+	catalog, catalogErr := skillCatalog()
+	for _, skill := range cfg.Skills {
+		status := "selected rw"
+		if skill.readOnly() {
+			status = "selected ro"
+		}
+		source, err := skillSource(catalog, skill.Name)
+		if catalogErr != nil || err != nil {
+			fmt.Fprintf(w, "Skill\tmissing\t%q\n", skill.Name)
+			continue
+		}
+		fmt.Fprintf(w, "Skill\t%s\t%q → %q\n", status, source, skillTarget+skill.Name)
 	}
 	if cfg.Inference != nil {
 		fmt.Fprintf(w, "Codex inference\tconfigured\t%q via ChatGPT on the Mac; credentials stay on the host\n", cfg.Inference.Model)

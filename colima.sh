@@ -42,7 +42,7 @@ fn_cleanup_bridge() {
       colima ssh -- sudo nft delete element inet "$KPLR_FIREWALL_TABLE" git_ports \
          "{ $g_bridge_port }" > /dev/null 2>&1 || :
    fi
-   rm -f "$KPLR_RUNTIME_DIR/chat-port" "$KPLR_RUNTIME_DIR/basecamp-port" "$KPLR_RUNTIME_DIR/port" \
+   rm -f "$KPLR_RUNTIME_DIR/skills.compose.json" "$KPLR_RUNTIME_DIR/chat-port" "$KPLR_RUNTIME_DIR/basecamp-port" "$KPLR_RUNTIME_DIR/port" \
       "$KPLR_RUNTIME_DIR/inference-port" "$KPLR_GIT_BRIDGE_CONTEXT/go.mod" "$KPLR_GIT_BRIDGE_CONTEXT/main.go" \
       "$KPLR_GIT_BRIDGE_CONTEXT"/bridge/git/*.go "$KPLR_GIT_BRIDGE_CONTEXT"/bridge/basecamp/client/*.go
    rmdir "$KPLR_GIT_BRIDGE_CONTEXT/bridge/git" "$KPLR_GIT_BRIDGE_CONTEXT/bridge/basecamp/client" \
@@ -64,6 +64,12 @@ KPLR_CODEX_VERSION=${g_codex_version#codex-cli }
 KPLR_SANDBOX_UID=$(id -u)
 KPLR_SANDBOX_GID=$(id -g)
 export KPLR_CODEX_AUTH KPLR_CODEX_VERSION KPLR_SANDBOX_UID KPLR_SANDBOX_GID
+
+if test -n "$KPLR_SKILL_COMPOSE_FILES"; then
+   COMPOSE_FILE=$KPLR_SKILL_COMPOSE_FILES
+   COMPOSE_PATH_SEPARATOR='|'
+   export COMPOSE_FILE COMPOSE_PATH_SEPARATOR
+fi
 
 if test "${1:-}" = --build; then
    shift
