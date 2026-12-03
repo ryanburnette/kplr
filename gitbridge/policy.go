@@ -58,11 +58,7 @@ func ValidateRepositories(repositories []Repository) error {
 		}
 		for _, operation := range repository.Allow {
 			switch operation {
-			case RepoAPI:
-				if repository.Forge != "gitea" {
-					return fmt.Errorf("repo_api currently requires a Gitea repository")
-				}
-			case Fetch, Push, PRRead, PRWrite, PRMerge:
+			case Fetch, Push, PRRead, PRWrite, PRMerge, RepoAPI:
 			default:
 				return fmt.Errorf("unsupported operation %q for repo %q", operation, identity)
 			}

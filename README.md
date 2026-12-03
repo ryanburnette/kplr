@@ -75,6 +75,6 @@ Each entry in `git_bridge.repositories` declares a forge, host, repository slug,
 - `pr_read` permits viewing and listing PR information.
 - `pr_write` permits supported PR creation, edits, review, comments, close, and reopen operations.
 - `pr_merge` permits the forge CLI’s PR merge operation.
-- `repo_api` permits Gitea `tea api` requests under the allowed `/repos/owner/repo` path. The host Tea token determines which actions Gitea authorizes, including repository administration. Use `-X` for the method and `-d` with inline JSON.
+- `repo_api` permits `tea api` and `gh api` REST requests under the configured `/repos/owner/repo` path. The host CLI's credentials determine which operations the forge authorizes, including repository administration. Both bridges accept `-X` for the method and `-d` with inline JSON. For example, `gh api repos/owner/repo -X PATCH -d '{"description":"New description"}'`. The GitHub bridge also accepts a leading slash.
 
 kplr reads policy from the manifest when the sandbox starts. Mount the project’s `.kplr` directory read-only inside the container so it cannot change the next launch’s policy. The policy scopes the host bridge. Local Git operations and access that comes from another surface, such as a signed-in browser, are governed separately.

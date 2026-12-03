@@ -54,7 +54,7 @@ func Run(tool string, args []string) error {
 		if len(args) == 3 && (args[0] == "pr" || args[0] == "pulls") && args[1] == "checkout" && prNumber.MatchString(args[2]) {
 			return checkoutPR(args[2])
 		}
-		if tool == "tea" && len(args) != 0 && args[0] == "api" {
+		if isRepoAPI(tool, args) {
 			return call(tool, args)
 		}
 		args, err := localPRBody(args)
@@ -130,14 +130,20 @@ func (b bridge) handle(ctx context.Context, conn net.Conn) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	executable, args, err := b.command(req.Tool, req.Args)
+	var executable, body string
+	var args []string
+	if isRepoAPI(req.Tool, req.Args) {
+		executable, args, body, err = b.repoAPI(req.Tool, req.Args[1:])
+	} else {
+		executable, args, err = b.command(req.Tool, req.Args)
+	}
 	if err != nil {
 		fmt.Fprintln(conn, err)
 		return
 	}
 	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.Dir = b.dir
-	cmd.Env = append(os.Environ(), "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(os.Environ(), "GH_DEBUG=", "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "GIT_TERMINAL_PROMPT=0")
 	if req.Tool == "ssh" {
 		// The acknowledgment is outside the Git protocol. Host SSH sends Git
 		// packets unchanged and never executes against a local checkout.
@@ -148,6 +154,9 @@ func (b bridge) handle(ctx context.Context, conn net.Conn) {
 		}
 		return
 	}
+	if body != "" {
+		cmd.Stdin = strings.NewReader(body)
+	}
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		fmt.Fprintf(conn, "error: %v\n", err)
@@ -157,16 +166,15 @@ func (b bridge) handle(ctx context.Context, conn net.Conn) {
 	conn.Write(output)
 }
 
+func isRepoAPI(tool string, args []string) bool {
+	return (tool == "tea" || tool == "gh") && len(args) != 0 && args[0] == "api"
+}
+
 func (b bridge) command(tool string, args []string) (string, []string, error) {
 	switch tool {
 	case "ssh":
 		return b.gitTransport(args)
-	case "tea":
-		if len(args) != 0 && args[0] == "api" {
-			return b.teaAPI(args[1:])
-		}
-		return b.pullRequest(tool, args)
-	case "gh":
+	case "tea", "gh":
 		return b.pullRequest(tool, args)
 	default:
 		return "", nil, errors.New("unsupported bridge command")
