@@ -1,4 +1,4 @@
-package gitbridge
+package basecampclient
 
 import (
 	"errors"
@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-func runBasecamp(args []string) error {
+func Run(args []string) error {
 	address, token := os.Getenv("KPLR_BASECAMP_URL"), os.Getenv("KPLR_BASECAMP_TOKEN")
 	upstream, err := url.Parse(address)
 	if err != nil || upstream.Scheme != "http" || upstream.Hostname() != "192.168.5.2" || upstream.Port() == "" || len(token) != 64 {

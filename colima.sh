@@ -3,11 +3,21 @@ set -eu
 
 g_bridge_pid=
 g_bridge_port=
+g_chat_pid=
+g_chat_port=
 g_inference_pid=
 g_inference_port=
 g_basecamp_pid=
 g_basecamp_port=
 fn_cleanup_bridge() {
+   if test -n "$g_chat_pid"; then
+      kill -TERM "$g_chat_pid" 2> /dev/null || :
+      wait "$g_chat_pid" 2> /dev/null || :
+   fi
+   if test -n "$g_chat_port"; then
+      colima ssh -- sudo nft delete element inet "$KPLR_FIREWALL_TABLE" inference_ports \
+         "{ $g_chat_port }" > /dev/null 2>&1 || :
+   fi
    if test -n "$g_basecamp_pid"; then
       kill -TERM "$g_basecamp_pid" 2> /dev/null || :
       wait "$g_basecamp_pid" 2> /dev/null || :
@@ -32,11 +42,12 @@ fn_cleanup_bridge() {
       colima ssh -- sudo nft delete element inet "$KPLR_FIREWALL_TABLE" git_ports \
          "{ $g_bridge_port }" > /dev/null 2>&1 || :
    fi
-   rm -f "$KPLR_RUNTIME_DIR/basecamp-port" "$KPLR_RUNTIME_DIR/port" "$KPLR_RUNTIME_DIR/inference-port" "$KPLR_GIT_BRIDGE_CONTEXT/go.mod" \
-      "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/basecamp_client.go" "$KPLR_GIT_BRIDGE_CONTEXT/main.go" "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/main.go" \
-      "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/main_test.go" "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/policy.go" \
-      "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/repo_api.go" "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/repo_api_test.go"
-   rmdir "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge" "$KPLR_GIT_BRIDGE_CONTEXT" "$KPLR_RUNTIME_DIR"
+   rm -f "$KPLR_RUNTIME_DIR/chat-port" "$KPLR_RUNTIME_DIR/basecamp-port" "$KPLR_RUNTIME_DIR/port" \
+      "$KPLR_RUNTIME_DIR/inference-port" "$KPLR_GIT_BRIDGE_CONTEXT/go.mod" "$KPLR_GIT_BRIDGE_CONTEXT/main.go" \
+      "$KPLR_GIT_BRIDGE_CONTEXT"/bridge/git/*.go "$KPLR_GIT_BRIDGE_CONTEXT"/bridge/basecamp/client/*.go
+   rmdir "$KPLR_GIT_BRIDGE_CONTEXT/bridge/git" "$KPLR_GIT_BRIDGE_CONTEXT/bridge/basecamp/client" \
+      "$KPLR_GIT_BRIDGE_CONTEXT/bridge/basecamp" "$KPLR_GIT_BRIDGE_CONTEXT/bridge" \
+      "$KPLR_GIT_BRIDGE_CONTEXT" "$KPLR_RUNTIME_DIR"
 }
 trap fn_cleanup_bridge EXIT
 trap 'exit 130' INT
@@ -144,6 +155,29 @@ if test -n "$KPLR_INFERENCE_MODEL"; then
    printf '%s\n' "kplr: Codex inference bridge active for $KPLR_INFERENCE_MODEL" >&2
 fi
 
+unset KPLR_CHAT_URL KPLR_CHAT_TOKEN
+g_chat_element=
+if test -n "$KPLR_CHAT_ROUTE"; then
+   KPLR_CHAT_TOKEN=$(openssl rand -hex 32)
+   export KPLR_CHAT_TOKEN
+   "$KPLR_BINARY" chat-inference-serve > "$KPLR_RUNTIME_DIR/chat-port" &
+   g_chat_pid=$!
+   g_start_attempt=0
+   while ! test -s "$KPLR_RUNTIME_DIR/chat-port"; do
+      if ! kill -0 "$g_chat_pid" 2> /dev/null || test "$g_start_attempt" -ge 10; then
+         printf '%s\n' 'kplr: the OpenAI-compatible chat bridge did not start' >&2
+         exit 1
+      fi
+      g_start_attempt=$((g_start_attempt + 1))
+      sleep 1
+   done
+   IFS= read -r g_chat_port < "$KPLR_RUNTIME_DIR/chat-port"
+   KPLR_CHAT_URL="http://192.168.5.2:$g_chat_port/v1"
+   export KPLR_CHAT_URL
+   g_chat_element="add element inet $KPLR_FIREWALL_TABLE inference_ports { $g_chat_port }"
+   printf '%s\n' 'kplr: OpenAI-compatible chat inference bridge active' >&2
+fi
+
 unset KPLR_BASECAMP_URL KPLR_BASECAMP_TOKEN
 g_basecamp_element=
 if test "$KPLR_BASECAMP_ENABLED" = true; then
@@ -215,6 +249,7 @@ table inet ${KPLR_FIREWALL_TABLE} {
 }
 add element inet ${KPLR_FIREWALL_TABLE} git_ports { $g_bridge_port }
 $g_inference_element
+$g_chat_element
 $g_basecamp_element
 EOF
 

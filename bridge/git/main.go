@@ -45,8 +45,6 @@ type bridge struct {
 
 func Run(tool string, args []string) error {
 	switch tool {
-	case "basecamp":
-		return runBasecamp(args)
 	case "gh", "tea":
 		if len(args) == 1 && args[0] == "--version" {
 			cmd := exec.Command(tool+"-cli", "--version")

@@ -75,13 +75,17 @@ func Serve(model, capability, authPath string) error {
 		return err
 	}
 	upstream := &url.URL{Scheme: "https", Host: "chatgpt.com", Path: "/backend-api/codex/responses"}
+	return serveHost(newHandler(model, capability, upstream, load))
+}
+
+func serveHost(handler http.Handler) error {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("listen for sandbox inference: %w", err)
 	}
 	defer listener.Close()
 	server := &http.Server{
-		Handler:           newHandler(model, capability, upstream, load),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       30 * time.Second,
 	}

@@ -82,3 +82,11 @@ kplr reads policy from the manifest when the sandbox starts. Mount the projectâ€
 ## Basecamp CLI bridge
 
 Set `"basecamp_bridge": true` in a recipe to start the Basecamp API bridge. Install the Basecamp CLI at `/usr/local/libexec/basecamp` in the container and link `basecamp` to the bundled bridge client. The client provides a loopback API endpoint to the CLI. The recipe selects the CLI's default account. The bridge forwards account API requests to `3.basecampapi.com` and lets the CLI look up the loginâ€™s Basecamp identity using the Mac's stored Basecamp login and grants the operations and accounts that login can access. Login and credential management happen on the Mac. The bridge uses a new capability for each launch and closes when the container exits.
+
+## Bridge implementations
+
+A surface describes access granted to a sandbox. A bridge mediates that access through the host, usually to use a host login or network route. Each bridge implements a particular protocol and accepts only the capability issued for that launch.
+
+The Go implementations live under `bridge/`. The Git bridge groups SSH, `gh`, and `tea` because they share a repository policy. The Basecamp bridge and inference bridges have separate access rules. Recipes explicitly enable a bridge and select its upstream where the implementation supports it. Agent configuration stays in each project.
+
+The optional `openai_chat_inference` recipe entry declares a fixed HTTPS chat completions endpoint, the upstream model ID, and the name passed to the Mac's `~/bin/secret` helper. It is agent-independent. A container client uses `KPLR_CHAT_URL` as its API base and `KPLR_CHAT_TOKEN` as its bearer capability. The bridge forwards only requests to `/v1/chat/completions` for the declared model.
