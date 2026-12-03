@@ -2,22 +2,19 @@ package inference
 
 import (
 	"bytes"
-	"context"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
-	"time"
+
+	"github.com/ryanburnette/kplr/bridge/httpbridge"
 )
 
 const maxRequestBytes = 32 << 20
@@ -75,31 +72,7 @@ func Serve(model, capability, authPath string) error {
 		return err
 	}
 	upstream := &url.URL{Scheme: "https", Host: "chatgpt.com", Path: "/backend-api/codex/responses"}
-	return serveHost(newHandler(model, capability, upstream, load))
-}
-
-func serveHost(handler http.Handler) error {
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		return fmt.Errorf("listen for sandbox inference: %w", err)
-	}
-	defer listener.Close()
-	server := &http.Server{
-		Handler:           handler,
-		ReadHeaderTimeout: 5 * time.Second,
-		IdleTimeout:       30 * time.Second,
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	go func() {
-		<-ctx.Done()
-		server.Close()
-	}()
-	fmt.Println(listener.Addr().(*net.TCPAddr).Port)
-	if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("serve inference bridge: %w", err)
-	}
-	return nil
+	return httpbridge.Serve(newHandler(model, capability, upstream, load))
 }
 
 func newHandler(model, capability string, upstream *url.URL, load func() (credentials, error)) http.Handler {

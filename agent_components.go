@@ -6,10 +6,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/ryanburnette/kplr/agent"
 )
+
+func (codexAgentConfig) launcherSlot() string { return "default" }
 
 type codexAgentConfig struct {
 	SandboxMode   string `json:"sandbox_mode"`
@@ -60,11 +64,24 @@ func (c codexAgentConfig) prepare(p *launchPlan) error {
 	return nil
 }
 
+var agentSlot = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
+
 type projectAgentConfig struct {
+	Slot     string `json:"slot"`
 	Launcher string `json:"launcher"`
 }
 
+func (c projectAgentConfig) launcherSlot() string {
+	if c.Slot == "" {
+		return "default"
+	}
+	return c.Slot
+}
+
 func configureProjectAgent(c projectAgentConfig) (component, error) {
+	if c.Slot != "" && !agentSlot.MatchString(c.Slot) {
+		return nil, errors.New("agent launcher slot requires lowercase letters and digits")
+	}
 	if !filepath.IsLocal(c.Launcher) || filepath.Clean(c.Launcher) == "." {
 		return nil, errors.New("agent launcher must be a file relative to .kplr")
 	}
@@ -92,10 +109,14 @@ func (c projectAgentConfig) prepare(p *launchPlan) error {
 	if err != nil {
 		return fmt.Errorf("read project agent launcher: %w", err)
 	}
-	directory, err := agent.WriteLauncher(p.directory, script, "")
+	slot, output := c.launcherSlot(), "KPLR_AGENT_CONTEXT"
+	if slot != "default" {
+		output = "KPLR_AGENT_" + strings.ToUpper(slot) + "_CONTEXT"
+	}
+	directory, err := agent.WriteLauncher(p.directory, slot, script, "")
 	if err != nil {
 		return err
 	}
-	p.environment["KPLR_AGENT_CONTEXT"] = directory
+	p.environment[output] = directory
 	return nil
 }

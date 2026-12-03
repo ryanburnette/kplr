@@ -8,9 +8,9 @@ A recipe names component instances and selects their implementations. A componen
 | --- | --- | --- |
 | Sandbox | Enforce and describe access to files, processes, networks, and host services. Every launch requires a sandbox. | The Colima launcher applies network rules. Compose defines mounts, container privileges, and the workload user. |
 | Runtime | Start and stop the workload and consume its launch inputs. | `runtime/colima-compose` provides both runtime and sandbox capabilities today. |
-| Agent adapter | Turn an agent selection and policy into a launchable entry point. | `agent/codex` and `agent/launcher` provide launcher artifacts. A project can configure OpenCode in its image. |
+| Agent adapter | Turn an agent selection and policy into a launchable entry point. | `agent/codex`, `agent/opencode`, and `agent/launcher` provide launcher artifacts. |
 | Inference route | Select the model, API protocol, and destination a client uses. | The Codex Responses bridge and Chat Completions bridge currently provide both an inference route and a host bridge. Codex can also use its native provider configuration. |
-| Bridge | Scope a workload's access to an operation backed by the host. | Git, Basecamp, Chrome debugging, and the two inference bridges. |
+| Bridge | Scope a workload's access to an operation backed by the host. | Git, Basecamp, Brave Search, Chrome debugging, and the two inference bridges. |
 | Resource provider | Contribute files, mounts, or build inputs. | Host skill mounts, the bundled bridge client, and the host Codex version input. |
 
 A component can provide more than one role. Separate implementations when there is an independent choice worth making. For example, Docker and Colima can stay paired in the standard runtime while that runtime is the only implementation that applies kplr's outer sandbox policy.
@@ -45,5 +45,5 @@ Both the built-in Codex component and the project launcher component implement t
 - Define typed capabilities for other launch contributions and explicit recipe references where there is a choice of providers. Start with inference routes, so an agent can select an endpoint without knowing which bridge produced it.
 - Define the sandbox contract before allowing a project-supplied runtime to launch workloads. Inspection should identify the enforcement implementation and distinguish declared access from observed access.
 - Use a versioned executable protocol when a role needs project code to run on the host. Keep inspection declarative. Treat a host executable as trusted project code and specify its inputs, outputs, operating scope, and cleanup.
-- Generalize OpenCode using the same launcher contract where it fits. Use tests to prove substitution. Use built-ins when they meet the project’s requirements.
+- Use tests to prove substitution for each capability. Use built-ins when they meet the project’s requirements.
 - Preserve older recipes while changing composition. Exercise recipe parsing, inspection, skill selection, and an actual project build and launch for integration changes.

@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/ryanburnette/kplr/bridge/httpbridge"
 )
 
 // ChatRoute forwards one model on an OpenAI-compatible chat completions API.
@@ -69,7 +71,7 @@ func (c ChatRoute) Serve(capability string) error {
 		}
 		return token, nil
 	}
-	return serveHost(newChatHandler(c.Model, capability, upstream, load))
+	return httpbridge.Serve(newChatHandler(c.Model, capability, upstream, load))
 }
 
 func newChatHandler(model, capability string, upstream *url.URL, load func(context.Context) (string, error)) http.Handler {

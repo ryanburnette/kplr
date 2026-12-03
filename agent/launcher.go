@@ -11,8 +11,8 @@ import (
 var codexScript []byte
 
 // WriteLauncher creates the build context consumed by the runtime.
-func WriteLauncher(runtimeDir string, script []byte, legacyName string) (string, error) {
-	directory := filepath.Join(runtimeDir, "agent")
+func WriteLauncher(runtimeDir, slot string, script []byte, legacyName string) (string, error) {
+	directory := filepath.Join(runtimeDir, "agent-"+slot)
 	if err := os.Mkdir(directory, 0700); err != nil {
 		return "", fmt.Errorf("create agent launcher context: %w", err)
 	}
@@ -28,5 +28,12 @@ func WriteLauncher(runtimeDir string, script []byte, legacyName string) (string,
 }
 
 func WriteCodexLauncher(runtimeDir string) (string, error) {
-	return WriteLauncher(runtimeDir, codexScript, "codex")
+	return WriteLauncher(runtimeDir, "default", codexScript, "codex")
+}
+
+//go:embed opencode.sh
+var openCodeScript []byte
+
+func WriteOpenCodeLauncher(runtimeDir string) (string, error) {
+	return WriteLauncher(runtimeDir, "opencode", openCodeScript, "")
 }

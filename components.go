@@ -33,10 +33,9 @@ type component interface {
 }
 
 type componentType struct {
-	exclusiveOutput string
-	decode          func(json.RawMessage) (component, error)
-	bridge          hostBridge
-	serve           func() error
+	decode func(json.RawMessage) (component, error)
+	bridge hostBridge
+	serve  func() error
 }
 
 func componentConfig[T any](configure func(T) (component, error)) componentType {
@@ -74,17 +73,14 @@ func bridgeType[T any](configure func(T) (component, error), bridge hostBridge, 
 	return entry
 }
 
-func exclusiveOutput(output string, entry componentType) componentType {
-	entry.exclusiveOutput = output
-	return entry
-}
-
 var componentTypes = map[string]componentType{
-	"agent/codex":            exclusiveOutput("agent launcher", componentConfig(configureCodexAgent)),
-	"agent/launcher":         exclusiveOutput("agent launcher", componentConfig(configureProjectAgent)),
+	"agent/codex":            componentConfig(configureCodexAgent),
+	"agent/opencode":         componentConfig(configureOpenCode),
+	"agent/launcher":         componentConfig(configureProjectAgent),
 	"runtime/colima-compose": componentConfig(configureColima),
 	"mount/host-skills":      componentConfig(configureSkills),
 	"bridge/chrome":          componentConfig(configureChrome),
+	"bridge/brave-search":    bridgeType(configureBrave, hostBridge{"brave-search-serve", "KPLR_BRAVE_TOKEN", "KPLR_BRAVE_URL", "http://", ""}, serveBrave),
 	"build/codex-version":    componentConfig(configureCodexVersion),
 	"build/bridge-client":    componentConfig(configureBridgeClient),
 	"bridge/git": bridgeType(configureGit, hostBridge{"bridge-serve", "KPLR_GIT_BRIDGE_TOKEN", "KPLR_GIT_BRIDGE", "", ""}, func() error {
@@ -177,15 +173,16 @@ func readRecipe(root string) (projectRecipe, error) {
 		if previous, exists := seen[spec.Type]; exists {
 			return projectRecipe{}, fmt.Errorf("components %q and %q both use %q, which supports one instance per recipe", previous, name, spec.Type)
 		}
-		if entry.exclusiveOutput != "" {
-			if previous, exists := outputs[entry.exclusiveOutput]; exists {
-				return projectRecipe{}, fmt.Errorf("components %q and %q both provide the %s", previous, name, entry.exclusiveOutput)
-			}
-			outputs[entry.exclusiveOutput] = name
-		}
 		instance, err := entry.decode(spec.Config)
 		if err != nil {
 			return projectRecipe{}, fmt.Errorf("component %q (%s): %w", name, spec.Type, err)
+		}
+		if launcher, ok := instance.(interface{ launcherSlot() string }); ok {
+			slot := launcher.launcherSlot()
+			if previous, exists := outputs[slot]; exists {
+				return projectRecipe{}, fmt.Errorf("components %q and %q both provide agent launcher slot %q", previous, name, slot)
+			}
+			outputs[slot] = name
 		}
 		if runtime, ok := instance.(runtimeComponent); ok {
 			if project.runtime != nil {

@@ -106,6 +106,16 @@ Select the `agent/codex` component when a Compose image should include the kplr 
 
 Set `config.executable` to choose the container executable path. It defaults to `/usr/local/bin/codex-cli`. The default `config.inference` value, `bridge`, configures the separately selected Codex inference bridge and uses ephemeral credential storage. Set `config.inference` to `native` to use the provider and credentials configured in Codex. A project can replace the whole launcher with `agent/launcher` using the same build context contract. Set `config.sandbox_mode` to `read-only`, `workspace-write`, or `danger-full-access`. It defaults to `read-only` and controls Codex tool execution inside the outer sandbox. Set `config.disable_daemon` to `true` to launch Codex with `--no-daemon`.
 
+## OpenCode agent
+
+Select `agent/opencode` to get the OpenCode launcher at `/launcher` in the `KPLR_AGENT_OPENCODE_CONTEXT` build context. Install the OpenCode binary at the absolute container path in `config.executable`, which defaults to `/usr/local/bin/opencode-cli`. Pass `KPLR_OPENCODE_EXECUTABLE`, `KPLR_OPENCODE_STANDALONE`, and `KPLR_OPENCODE_PREFERENCES` to the service. Set `config.standalone` to start a private server when launching OpenCode.
+
+Mount the OpenCode data directory for session persistence and its configuration directory for editable terminal preferences. The launcher seeds `cli.json` once from `config.preferences`. With `seed_host_preferences` enabled, it also reads the host CLI theme, sidebar, thinking display, and tab mode. The rest of the host configuration stays on the host. An existing sandbox `cli.json` takes precedence. Use `agent/launcher` with `"slot":"opencode"` to provide a project launcher through the same build context.
+
+## Brave Search bridge
+
+Select `bridge/brave-search` with `config.secret` set to the name passed to the host secret helper. Expose `KPLR_BRAVE_URL` and `KPLR_BRAVE_TOKEN` to the sandbox search client. The bridge accepts a capability-authenticated `GET /res/v1/web/search?q=...` and forwards it to Brave Web Search using the host API key. The bridge fixes the upstream destination and result limit.
+
 ## Codex inference
 
 To enable the Codex ChatGPT Responses bridge, add a component with `"type": "bridge/codex-inference"` and `"config": {"model": "gpt-6.2-sol"}`. Export the launcher-provided `KPLR_INFERENCE_URL`, `KPLR_INFERENCE_TOKEN`, and `KPLR_INFERENCE_MODEL` into the Compose service. Point Codex at that URL as a Responses provider with the capability as its `env_key`. Keep the Mac's Codex credential store outside the container.
