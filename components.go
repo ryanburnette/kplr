@@ -33,9 +33,10 @@ type component interface {
 }
 
 type componentType struct {
-	decode func(json.RawMessage) (component, error)
-	bridge hostBridge
-	serve  func() error
+	exclusiveOutput string
+	decode          func(json.RawMessage) (component, error)
+	bridge          hostBridge
+	serve           func() error
 }
 
 func componentConfig[T any](configure func(T) (component, error)) componentType {
@@ -73,8 +74,14 @@ func bridgeType[T any](configure func(T) (component, error), bridge hostBridge, 
 	return entry
 }
 
+func exclusiveOutput(output string, entry componentType) componentType {
+	entry.exclusiveOutput = output
+	return entry
+}
+
 var componentTypes = map[string]componentType{
-	"agent/codex":            componentConfig(configureCodexAgent),
+	"agent/codex":            exclusiveOutput("agent launcher", componentConfig(configureCodexAgent)),
+	"agent/launcher":         exclusiveOutput("agent launcher", componentConfig(configureProjectAgent)),
 	"runtime/colima-compose": componentConfig(configureColima),
 	"mount/host-skills":      componentConfig(configureSkills),
 	"bridge/chrome":          componentConfig(configureChrome),
@@ -157,6 +164,7 @@ func readRecipe(root string) (projectRecipe, error) {
 	}
 	var project projectRecipe
 	seen := make(map[string]string)
+	outputs := make(map[string]string)
 	for _, name := range slices.Sorted(maps.Keys(manifest.Components)) {
 		spec := manifest.Components[name]
 		if !skillName.MatchString(name) {
@@ -168,6 +176,12 @@ func readRecipe(root string) (projectRecipe, error) {
 		}
 		if previous, exists := seen[spec.Type]; exists {
 			return projectRecipe{}, fmt.Errorf("components %q and %q both use %q, which supports one instance per recipe", previous, name, spec.Type)
+		}
+		if entry.exclusiveOutput != "" {
+			if previous, exists := outputs[entry.exclusiveOutput]; exists {
+				return projectRecipe{}, fmt.Errorf("components %q and %q both provide the %s", previous, name, entry.exclusiveOutput)
+			}
+			outputs[entry.exclusiveOutput] = name
 		}
 		instance, err := entry.decode(spec.Config)
 		if err != nil {
