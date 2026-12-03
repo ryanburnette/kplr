@@ -74,6 +74,7 @@ func bridgeType[T any](configure func(T) (component, error), bridge hostBridge, 
 }
 
 var componentTypes = map[string]componentType{
+	"agent/codex":            componentConfig(configureCodexAgent),
 	"runtime/colima-compose": componentConfig(configureColima),
 	"mount/host-skills":      componentConfig(configureSkills),
 	"bridge/chrome":          componentConfig(configureChrome),

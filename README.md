@@ -98,6 +98,12 @@ Inference describes how an agent sends model requests. A bridge is one way to re
 
 The current adapters are the Codex ChatGPT Responses bridge (`bridge/codex-inference`) and the OpenAI-compatible Chat Completions bridge (`bridge/chat-inference`). Reuse the latter for another compatible service when its endpoint and credential flow match. Give genuinely different protocols or authentication flows their own adapter when a recipe needs them.
 
+## Codex agent
+
+Select the `agent/codex` component when a Compose image should include the kplr launcher for Codex. Use the `KPLR_CODEX_AGENT_CONTEXT` additional build context and copy its `/codex` file to `/usr/local/bin/codex` with mode 0755. Install the Codex CLI as `/usr/local/bin/codex-cli`. Pass `KPLR_CODEX_SANDBOX_MODE` and `KPLR_CODEX_DISABLE_DAEMON` through the Compose service environment along with the inference variables below.
+
+The agent component uses ephemeral credential storage and configures the Codex inference bridge as its provider. Select that bridge separately. Set `config.sandbox_mode` to `read-only`, `workspace-write`, or `danger-full-access`. It defaults to `read-only` and controls Codex tool execution inside the outer sandbox. Set `config.disable_daemon` to `true` to launch Codex with `--no-daemon`.
+
 ## Codex inference
 
 To enable the Codex ChatGPT Responses bridge, add a component with `"type": "bridge/codex-inference"` and `"config": {"model": "gpt-6.2-sol"}`. Export the launcher-provided `KPLR_INFERENCE_URL`, `KPLR_INFERENCE_TOKEN`, and `KPLR_INFERENCE_MODEL` into the Compose service. Point Codex at that URL as a Responses provider with the capability as its `env_key`. Keep the Mac's Codex credential store outside the container.
