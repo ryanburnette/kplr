@@ -78,3 +78,7 @@ Each entry in `git_bridge.repositories` declares a forge, host, repository slug,
 - `repo_api` permits `tea api` and `gh api` REST requests under the configured `/repos/owner/repo` path. The host CLI's credentials determine which operations the forge authorizes, including repository administration. Both bridges accept `-X` for the method and `-d` with inline JSON. For example, `gh api repos/owner/repo -X PATCH -d '{"description":"New description"}'`. The GitHub bridge also accepts a leading slash.
 
 kplr reads policy from the manifest when the sandbox starts. Mount the project’s `.kplr` directory read-only inside the container so it cannot change the next launch’s policy. The policy scopes the host bridge. Local Git operations and access that comes from another surface, such as a signed-in browser, are governed separately.
+
+## Basecamp CLI bridge
+
+Set `"basecamp_bridge": true` in a recipe to start the Basecamp API bridge. Install the Basecamp CLI at `/usr/local/libexec/basecamp` in the container and link `basecamp` to the bundled bridge client. The client provides a loopback API endpoint to the CLI. The recipe selects the CLI's default account. The bridge forwards account API requests to `3.basecampapi.com` and lets the CLI look up the login’s Basecamp identity using the Mac's stored Basecamp login and grants the operations and accounts that login can access. Login and credential management happen on the Mac. The bridge uses a new capability for each launch and closes when the container exits.

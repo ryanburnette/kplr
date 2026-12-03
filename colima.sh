@@ -5,7 +5,17 @@ g_bridge_pid=
 g_bridge_port=
 g_inference_pid=
 g_inference_port=
+g_basecamp_pid=
+g_basecamp_port=
 fn_cleanup_bridge() {
+   if test -n "$g_basecamp_pid"; then
+      kill -TERM "$g_basecamp_pid" 2> /dev/null || :
+      wait "$g_basecamp_pid" 2> /dev/null || :
+   fi
+   if test -n "$g_basecamp_port"; then
+      colima ssh -- sudo nft delete element inet "$KPLR_FIREWALL_TABLE" basecamp_ports \
+         "{ $g_basecamp_port }" > /dev/null 2>&1 || :
+   fi
    if test -n "$g_inference_pid"; then
       kill -TERM "$g_inference_pid" 2> /dev/null || :
       wait "$g_inference_pid" 2> /dev/null || :
@@ -22,10 +32,10 @@ fn_cleanup_bridge() {
       colima ssh -- sudo nft delete element inet "$KPLR_FIREWALL_TABLE" git_ports \
          "{ $g_bridge_port }" > /dev/null 2>&1 || :
    fi
-   rm -f "$KPLR_RUNTIME_DIR/port" "$KPLR_RUNTIME_DIR/inference-port" "$KPLR_GIT_BRIDGE_CONTEXT/go.mod" \
-      "$KPLR_GIT_BRIDGE_CONTEXT/main.go" "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/main.go" \
+   rm -f "$KPLR_RUNTIME_DIR/basecamp-port" "$KPLR_RUNTIME_DIR/port" "$KPLR_RUNTIME_DIR/inference-port" "$KPLR_GIT_BRIDGE_CONTEXT/go.mod" \
+      "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/basecamp_client.go" "$KPLR_GIT_BRIDGE_CONTEXT/main.go" "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/main.go" \
       "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/main_test.go" "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/policy.go" \
-      "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/tea_api.go" "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/tea_api_test.go"
+      "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/repo_api.go" "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/repo_api_test.go"
    rmdir "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge" "$KPLR_GIT_BRIDGE_CONTEXT" "$KPLR_RUNTIME_DIR"
 }
 trap fn_cleanup_bridge EXIT
@@ -134,6 +144,32 @@ if test -n "$KPLR_INFERENCE_MODEL"; then
    printf '%s\n' "kplr: Codex inference bridge active for $KPLR_INFERENCE_MODEL" >&2
 fi
 
+unset KPLR_BASECAMP_URL KPLR_BASECAMP_TOKEN
+g_basecamp_element=
+if test "$KPLR_BASECAMP_ENABLED" = true; then
+   KPLR_BASECAMP_TOKEN=$(openssl rand -hex 32)
+   export KPLR_BASECAMP_TOKEN
+   (
+      cd "$KPLR_RUNTIME_DIR"
+      exec "$KPLR_BINARY" basecamp-serve
+   ) > "$KPLR_RUNTIME_DIR/basecamp-port" &
+   g_basecamp_pid=$!
+   g_start_attempt=0
+   while ! test -s "$KPLR_RUNTIME_DIR/basecamp-port"; do
+      if ! kill -0 "$g_basecamp_pid" 2> /dev/null || test "$g_start_attempt" -ge 10; then
+         printf '%s\n' 'kplr: the Basecamp bridge did not start' >&2
+         exit 1
+      fi
+      g_start_attempt=$((g_start_attempt + 1))
+      sleep 1
+   done
+   IFS= read -r g_basecamp_port < "$KPLR_RUNTIME_DIR/basecamp-port"
+   KPLR_BASECAMP_URL="http://192.168.5.2:$g_basecamp_port"
+   export KPLR_BASECAMP_URL
+   g_basecamp_element="add element inet $KPLR_FIREWALL_TABLE basecamp_ports { $g_basecamp_port }"
+   printf '%s\n' 'kplr: Basecamp CLI bridge active' >&2
+fi
+
 printf '%s\n' 'kplr: applying Colima firewall and Git bridge' >&2
 if test -n "$g_browser_rule"; then
    printf '%s\n' 'kplr: Chrome debugging detected; allowing the Chrome port' >&2
@@ -142,6 +178,7 @@ colima ssh -- sudo nft -f - << EOF
 add table inet ${KPLR_FIREWALL_TABLE}
 add set inet ${KPLR_FIREWALL_TABLE} git_ports { type inet_service; }
 add set inet ${KPLR_FIREWALL_TABLE} inference_ports { type inet_service; }
+add set inet ${KPLR_FIREWALL_TABLE} basecamp_ports { type inet_service; }
 add chain inet ${KPLR_FIREWALL_TABLE} vm_input
 add chain inet ${KPLR_FIREWALL_TABLE} forwarded
 add chain inet ${KPLR_FIREWALL_TABLE} egress
@@ -172,11 +209,13 @@ table inet ${KPLR_FIREWALL_TABLE} {
       $g_browser_rule
       ip daddr 192.168.5.2 tcp dport @git_ports accept
       ip daddr 192.168.5.2 tcp dport @inference_ports accept
+      ip daddr 192.168.5.2 tcp dport @basecamp_ports accept
       ip daddr @blocked_ipv4 counter drop
    }
 }
 add element inet ${KPLR_FIREWALL_TABLE} git_ports { $g_bridge_port }
 $g_inference_element
+$g_basecamp_element
 EOF
 
 printf '%s\n' 'kplr: starting Docker sandbox' >&2

@@ -12,10 +12,12 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"text/tabwriter"
 
+	"github.com/ryanburnette/kplr/basecampbridge"
 	"github.com/ryanburnette/kplr/gitbridge"
 	"github.com/ryanburnette/kplr/inference"
 )
@@ -54,13 +56,14 @@ type bridge struct {
 }
 
 type config struct {
-	Version     int              `json:"version"`
-	Runtime     colimaRuntime    `json:"colima"`
-	GitBridge   gitBridgeConfig  `json:"git_bridge"`
-	Inference   *inferenceConfig `json:"codex_inference"`
-	DockerFiles []string         `json:"docker_files"`
-	Shell       string           `json:"shell"`
-	Tools       struct {
+	BasecampBridge bool             `json:"basecamp_bridge"`
+	Version        int              `json:"version"`
+	Runtime        colimaRuntime    `json:"colima"`
+	GitBridge      gitBridgeConfig  `json:"git_bridge"`
+	Inference      *inferenceConfig `json:"codex_inference"`
+	DockerFiles    []string         `json:"docker_files"`
+	Shell          string           `json:"shell"`
+	Tools          struct {
 		Host      []string `json:"host"`
 		Container []string `json:"container"`
 	} `json:"tools"`
@@ -76,6 +79,9 @@ func main() {
 }
 
 func run(args []string, output io.Writer) error {
+	if len(args) == 1 && args[0] == "basecamp-serve" {
+		return basecampbridge.Serve(os.Getenv("KPLR_BASECAMP_TOKEN"))
+	}
 	if len(args) == 1 && args[0] == "inference-serve" {
 		return inference.Serve(os.Getenv("KPLR_INFERENCE_MODEL"), os.Getenv("KPLR_INFERENCE_TOKEN"), os.Getenv("KPLR_CODEX_AUTH"))
 	}
@@ -146,6 +152,7 @@ func run(args []string, output io.Writer) error {
 	}
 	for name, value := range map[string]string{
 		"KPLR_INFERENCE_MODEL":    model,
+		"KPLR_BASECAMP_ENABLED":   strconv.FormatBool(cfg.BasecampBridge),
 		"KPLR_FIREWALL_TABLE":     cfg.Runtime.FirewallTable,
 		"KPLR_BRIDGE_INTERFACE":   cfg.Runtime.BridgeInterface,
 		"KPLR_BINARY":             binary,
@@ -232,6 +239,9 @@ func inspect(output io.Writer, root string, cfg config) error {
 	if cfg.Inference != nil {
 		fmt.Fprintf(w, "Codex inference\tconfigured\t%q via ChatGPT on the Mac; credentials stay on the host\n", cfg.Inference.Model)
 	}
+	if cfg.BasecampBridge {
+		fmt.Fprintln(w, "Basecamp CLI bridge\tconfigured\tall account API operations allowed by the Mac Basecamp login")
+	}
 	fmt.Fprintln(w, "Git bridge\tconfigured\tkplr, credentials stay on the host")
 	for _, repository := range cfg.GitBridge.Repositories {
 		fmt.Fprintf(w, "Git bridge\t%s\t%q (SSH port %d): %s\n", repository.Forge, repository.Host+"/"+repository.Repo, repository.SSHPort, strings.Join(repository.Allow, ", "))
@@ -247,13 +257,14 @@ func writeBridgeContext(contextDir string) error {
 		return fmt.Errorf("create Git bridge build context: %w", err)
 	}
 	for source, target := range map[string]string{
-		"go.mod":                     "go.mod",
-		"gitbridge/main.go":          "gitbridge/main.go",
-		"gitbridge/main_test.go":     "gitbridge/main_test.go",
-		"gitbridge/policy.go":        "gitbridge/policy.go",
-		"gitbridge/repo_api.go":      "gitbridge/repo_api.go",
-		"gitbridge/repo_api_test.go": "gitbridge/repo_api_test.go",
-		"gitbridge-client.go.txt":    "main.go",
+		"go.mod":                       "go.mod",
+		"gitbridge/basecamp_client.go": "gitbridge/basecamp_client.go",
+		"gitbridge/main.go":            "gitbridge/main.go",
+		"gitbridge/main_test.go":       "gitbridge/main_test.go",
+		"gitbridge/policy.go":          "gitbridge/policy.go",
+		"gitbridge/repo_api.go":        "gitbridge/repo_api.go",
+		"gitbridge/repo_api_test.go":   "gitbridge/repo_api_test.go",
+		"gitbridge-client.go.txt":      "main.go",
 	} {
 		data, err := bridgeSources.ReadFile(source)
 		if err != nil {
