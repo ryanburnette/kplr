@@ -38,12 +38,9 @@ type request struct {
 }
 
 type bridge struct {
-	token     string
-	github    string
-	gitea     string
-	giteaHost string
-	giteaPort string
-	dir       string
+	token        string
+	repositories []Repository
+	dir          string
 }
 
 func Run(tool string, args []string) error {
@@ -81,18 +78,14 @@ func serve() error {
 	if err != nil {
 		return fmt.Errorf("resolve bridge working directory: %w", err)
 	}
-	b := bridge{
-		token:     os.Getenv("KPLR_GIT_BRIDGE_TOKEN"),
-		github:    os.Getenv("KPLR_GITHUB_REPO"),
-		gitea:     os.Getenv("KPLR_GITEA_REPO"),
-		giteaHost: os.Getenv("KPLR_GITEA_HOST"),
-		giteaPort: os.Getenv("KPLR_GITEA_SSH_PORT"),
-		dir:       dir,
+	b := bridge{token: os.Getenv("KPLR_GIT_BRIDGE_TOKEN"), dir: dir}
+	if err := json.Unmarshal([]byte(os.Getenv("KPLR_GIT_REPOSITORIES")), &b.repositories); err != nil {
+		return fmt.Errorf("read Git bridge repository policy: %w", err)
 	}
 	if len(b.token) != 64 {
 		return errors.New("bridge requires a launch token")
 	}
-	if err := ValidateRepositories(b.gitea, b.github, b.giteaHost, b.giteaPort); err != nil {
+	if err := ValidateRepositories(b.repositories); err != nil {
 		return err
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -117,23 +110,6 @@ func serve() error {
 		}
 		go b.handle(ctx, conn)
 	}
-}
-
-func ValidateRepositories(gitea, github, host, port string) error {
-	if gitea == "" && github == "" {
-		return errors.New("configure at least one Git bridge repository")
-	}
-	if (gitea != "" && !repoName.MatchString(gitea)) || (github != "" && !repoName.MatchString(github)) {
-		return errors.New("bridge repositories must be owner/repo slugs")
-	}
-	if gitea != "" {
-		validHost := regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*$`)
-		number, err := strconv.Atoi(port)
-		if !validHost.MatchString(host) || err != nil || number < 1 || number > 65535 {
-			return errors.New("Gitea requires a hostname and a valid SSH port")
-		}
-	}
-	return nil
 }
 
 func (b bridge) handle(ctx context.Context, conn net.Conn) {
@@ -206,35 +182,47 @@ func (b bridge) gitTransport(args []string) (string, []string, error) {
 	if match == nil {
 		return "", nil, errors.New("bridge only supports Git upload-pack and receive-pack")
 	}
-	switch {
-	case host == "git@"+b.giteaHost && (port == "22" || port == b.giteaPort) && match[2] == b.gitea:
-		port = b.giteaPort
-	case host == "git@github.com" && port == "22" && match[2] == b.github:
-	default:
-		return "", nil, errors.New("Git remote is outside the bridge allowlist")
+
+	operation := Fetch
+	if match[1] == "git-receive-pack" {
+		operation = Push
 	}
-	return "/usr/bin/ssh", []string{"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-p", port, host, command}, nil
+	for _, repository := range b.repositories {
+		allowedPort := strconv.Itoa(repository.SSHPort)
+		if host != "git@"+repository.Host || match[2] != repository.Repo || (port != "22" && port != allowedPort) {
+			continue
+		}
+		if err := repository.allows(operation); err != nil {
+			return "", nil, err
+		}
+		return "/usr/bin/ssh", []string{"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-p", allowedPort, host, command}, nil
+	}
+	return "", nil, errors.New("Git remote is outside the bridge allowlist")
 }
 
 func (b bridge) pullRequest(tool string, args []string) (string, []string, error) {
-	repo, noun := b.github, "pr"
+	forge, noun := "github", "pr"
 	if tool == "tea" {
-		repo, noun = b.gitea, "pulls"
+		forge, noun = "gitea", "pulls"
 		if len(args) >= 2 && args[0] == "comments" && args[1] == "add" {
 			noun = "comments"
 		}
-	}
-	if repo == "" {
-		return "", nil, errors.New("set KPLR_GITHUB_REPO=owner/repo on the Mac before starting the sandbox")
 	}
 	if len(args) < 2 || args[0] != noun {
 		return "", nil, errors.New("bridge supports PR commands for the configured repo")
 	}
 	verb := args[1]
+	operation := PRRead
 	switch verb {
-	case "list", "view", "diff", "checks", "create", "comment", "edit", "ready", "review", "approve", "reject", "merge", "close", "reopen":
+	case "list", "view", "diff", "checks":
+	case "create", "comment", "edit", "ready", "review", "approve", "reject", "close", "reopen":
+		operation = PRWrite
+	case "merge":
+		operation = PRMerge
+	case "add":
+		operation = PRWrite
 	default:
-		if !(noun == "comments" && verb == "add") && (tool != "tea" || !prNumber.MatchString(verb)) {
+		if tool != "tea" || !prNumber.MatchString(verb) {
 			return "", nil, errors.New("unsupported PR operation")
 		}
 	}
@@ -246,10 +234,13 @@ func (b bridge) pullRequest(tool string, args []string) (string, []string, error
 	}
 	command := []string{noun, verb}
 	var positionals []string
+	var target string
 	for remaining := args[2:]; len(remaining) != 0; {
 		arg := remaining[0]
 		remaining = remaining[1:]
 		switch {
+		case (arg == "--repo" || (tool == "gh" && arg == "-R")) && len(remaining) != 0 && target == "" && remaining[0] != "":
+			target, remaining = remaining[0], remaining[1:]
 		case prValues[arg] && len(remaining) != 0:
 			command = append(command, arg+"="+remaining[0])
 			remaining = remaining[1:]
@@ -261,9 +252,17 @@ func (b bridge) pullRequest(tool string, args []string) (string, []string, error
 			return "", nil, fmt.Errorf("unsupported PR argument %q", arg)
 		}
 	}
-	command = append(command, "--repo", repo)
+	repository, err := b.selectRepository(forge, target)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := repository.allows(operation); err != nil {
+		return "", nil, err
+	}
 	if tool == "tea" {
-		command = append(command, "--login", b.giteaHost)
+		command = append(command, "--repo", repository.Repo, "--login", repository.Host)
+	} else {
+		command = append(command, "--repo", repository.Host+"/"+repository.Repo)
 	}
 	command = append(command, positionals...)
 	return tool, command, nil
@@ -295,7 +294,7 @@ func localPRBody(args []string) ([]string, error) {
 		case "--body-file":
 		default:
 			converted = append(converted, arg)
-			if prValues[arg] && i+1 < len(args) {
+			if (prValues[arg] || arg == "--repo" || arg == "-R") && i+1 < len(args) {
 				i++
 				converted = append(converted, args[i])
 			}

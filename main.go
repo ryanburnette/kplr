@@ -12,7 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"strconv"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 
@@ -23,7 +23,7 @@ import (
 //go:embed colima.sh
 var colimaLauncher string
 
-//go:embed go.mod gitbridge/main.go gitbridge/main_test.go gitbridge-client.go.txt
+//go:embed go.mod gitbridge/main.go gitbridge/main_test.go gitbridge/policy.go gitbridge-client.go.txt
 var bridgeSources embed.FS
 
 type inferenceConfig struct {
@@ -31,10 +31,7 @@ type inferenceConfig struct {
 }
 
 type gitBridgeConfig struct {
-	GiteaRepo    string `json:"gitea_repo"`
-	GiteaHost    string `json:"gitea_host"`
-	GiteaSSHPort int    `json:"gitea_ssh_port"`
-	GitHubRepo   string `json:"github_repo"`
+	Repositories []gitbridge.Repository `json:"repositories"`
 }
 
 var firewallName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -143,6 +140,10 @@ func run(args []string, output io.Writer) error {
 	if cfg.Inference != nil {
 		model = cfg.Inference.Model
 	}
+	gitPolicy, err := json.Marshal(cfg.GitBridge.Repositories)
+	if err != nil {
+		return fmt.Errorf("encode Git repository policy: %w", err)
+	}
 	for name, value := range map[string]string{
 		"KPLR_INFERENCE_MODEL":    model,
 		"KPLR_FIREWALL_TABLE":     cfg.Runtime.FirewallTable,
@@ -150,10 +151,7 @@ func run(args []string, output io.Writer) error {
 		"KPLR_BINARY":             binary,
 		"KPLR_RUNTIME_DIR":        runtimeDir,
 		"KPLR_GIT_BRIDGE_CONTEXT": bridgeContext,
-		"KPLR_GITEA_HOST":         cfg.GitBridge.GiteaHost,
-		"KPLR_GITEA_SSH_PORT":     strconv.Itoa(cfg.GitBridge.GiteaSSHPort),
-		"KPLR_GITEA_REPO":      cfg.GitBridge.GiteaRepo,
-		"KPLR_GITHUB_REPO":     cfg.GitBridge.GitHubRepo,
+		"KPLR_GIT_REPOSITORIES":   string(gitPolicy),
 	} {
 		if err := os.Setenv(name, value); err != nil {
 			return fmt.Errorf("set runtime configuration %s: %w", name, err)
@@ -181,19 +179,13 @@ func readConfig(root string) (config, error) {
 	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
 		return cfg, errors.New("project manifest must contain exactly one JSON object")
 	}
-	if cfg.Version != 3 {
+	if cfg.Version != 4 {
 		return cfg, fmt.Errorf("unsupported manifest version %d", cfg.Version)
 	}
 	if !firewallName.MatchString(cfg.Runtime.FirewallTable) || !interfaceName.MatchString(cfg.Runtime.BridgeInterface) {
 		return cfg, errors.New("colima requires a valid firewall table and bridge interface")
 	}
-	if repo := os.Getenv("KPLR_GITEA_REPO"); repo != "" {
-		cfg.GitBridge.GiteaRepo = repo
-	}
-	if repo := os.Getenv("KPLR_GITHUB_REPO"); repo != "" {
-		cfg.GitBridge.GitHubRepo = repo
-	}
-	if err := gitbridge.ValidateRepositories(cfg.GitBridge.GiteaRepo, cfg.GitBridge.GitHubRepo, cfg.GitBridge.GiteaHost, strconv.Itoa(cfg.GitBridge.GiteaSSHPort)); err != nil {
+	if err := gitbridge.ValidateRepositories(cfg.GitBridge.Repositories); err != nil {
 		return cfg, fmt.Errorf("git_bridge: %w", err)
 	}
 	if cfg.Inference != nil && !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`).MatchString(cfg.Inference.Model) {
@@ -241,11 +233,8 @@ func inspect(output io.Writer, root string, cfg config) error {
 		fmt.Fprintf(w, "Codex inference\tconfigured\t%q via ChatGPT on the Mac; credentials stay on the host\n", cfg.Inference.Model)
 	}
 	fmt.Fprintln(w, "Git bridge\tconfigured\tkplr, credentials stay on the host")
-	if cfg.GitBridge.GiteaRepo != "" {
-		fmt.Fprintf(w, "Git bridge\tGitea\t%q (SSH port %d)\n", cfg.GitBridge.GiteaHost+"/"+cfg.GitBridge.GiteaRepo, cfg.GitBridge.GiteaSSHPort)
-	}
-	if cfg.GitBridge.GitHubRepo != "" {
-		fmt.Fprintf(w, "Git bridge\tGitHub\t%q\n", "github.com/"+cfg.GitBridge.GitHubRepo)
+	for _, repository := range cfg.GitBridge.Repositories {
+		fmt.Fprintf(w, "Git bridge\t%s\t%q (SSH port %d): %s\n", repository.Forge, repository.Host+"/"+repository.Repo, repository.SSHPort, strings.Join(repository.Allow, ", "))
 	}
 	for _, b := range cfg.Bridges {
 		fmt.Fprintf(w, "Bridge\tdeclared\t%q — %q\n", b.Name, b.Scope)
@@ -261,6 +250,7 @@ func writeBridgeContext(contextDir string) error {
 		"go.mod":                  "go.mod",
 		"gitbridge/main.go":       "gitbridge/main.go",
 		"gitbridge/main_test.go":  "gitbridge/main_test.go",
+		"gitbridge/policy.go":     "gitbridge/policy.go",
 		"gitbridge-client.go.txt": "main.go",
 	} {
 		data, err := bridgeSources.ReadFile(source)

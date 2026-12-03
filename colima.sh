@@ -24,7 +24,7 @@ fn_cleanup_bridge() {
    fi
    rm -f "$KPLR_RUNTIME_DIR/port" "$KPLR_RUNTIME_DIR/inference-port" "$KPLR_GIT_BRIDGE_CONTEXT/go.mod" \
       "$KPLR_GIT_BRIDGE_CONTEXT/main.go" "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/main.go" \
-      "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/main_test.go"
+      "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/main_test.go" "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/policy.go"
    rmdir "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge" "$KPLR_GIT_BRIDGE_CONTEXT" "$KPLR_RUNTIME_DIR"
 }
 trap fn_cleanup_bridge EXIT

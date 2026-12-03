@@ -27,15 +27,21 @@ Put the project manifest at `.kplr/config.json`. Run `kplr -C /path/to/project i
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "colima": {
     "firewall_table": "example_sandbox",
     "bridge_interface": "br-example"
   },
   "git_bridge": {
-    "gitea_host": "git.example.org",
-    "gitea_repo": "owner/project",
-    "gitea_ssh_port": 443
+    "repositories": [
+      {
+        "forge": "gitea",
+        "host": "git.example.org",
+        "repo": "owner/project",
+        "ssh_port": 443,
+        "allow": ["fetch", "push", "pr_read"]
+      }
+    ]
   },
   "docker_files": ["Dockerfile", "compose.yaml", "compose.override.yaml"],
   "shell": "zsh + Starship",
@@ -50,7 +56,7 @@ Put the project manifest at `.kplr/config.json`. Run `kplr -C /path/to/project i
 }
 ```
 
-`inspect` checks host tools and Docker file presence. Container tools, mounts, and bridges are declarations. It needs no Docker daemon and performs no launch. `run` configures the Colima firewall and bridges, then runs the project’s Compose sandbox service. Pass `--build` immediately after `run` to rebuild first. Set the Compose network’s bridge interface to the value declared in the manifest. kplr owns the Git bridge server and supplies client source to Compose through the `kplr_gitbridge` additional build context at `KPLR_GIT_BRIDGE_CONTEXT`. The manifest can also set `git_bridge.github_repo`. Only run projects you trust.
+`inspect` checks host tools and Docker file presence. Container tools, mounts, and bridges are declarations. It needs no Docker daemon and performs no launch. `run` configures the Colima firewall and bridges, then runs the project’s Compose sandbox service. Pass `--build` immediately after `run` to rebuild first. Set the Compose network’s bridge interface to the value declared in the manifest. kplr owns the Git bridge server and supplies client source to Compose through the `kplr_gitbridge` additional build context at `KPLR_GIT_BRIDGE_CONTEXT`. See Git bridge access for repository policies. Only run projects you trust.
 
 Later, inspect the resolved container mounts and active bridges alongside the plan.
 
@@ -59,3 +65,15 @@ Later, inspect the resolved container mounts and active bridges alongside the pl
 To enable the inference bridge, add `"codex_inference": {"model": "gpt-6.2-sol"}` to the project manifest. Export the launcher-provided `KPLR_INFERENCE_URL`, `KPLR_INFERENCE_TOKEN`, and `KPLR_INFERENCE_MODEL` into the Compose service. Point Codex at that URL as a Responses provider with the capability as its `env_key`. Keep the Mac's Codex credential store outside the container.
 
 The bridge uses a file-backed personal ChatGPT login on the Mac, reloads host credentials for each request, and supports one model per project. It forwards streaming Responses requests to OpenAI and closes with the container. Codex on the Mac handles sign-in and token renewal. The project manifest and `kplr inspect` show the model and credential location without exposing credential values.
+
+## Git bridge access
+
+Each entry in `git_bridge.repositories` declares a forge, host, repository slug, SSH port, and explicit list of allowed operations. Use `forge: "github"`, `host: "github.com"`, and SSH port `22` for GitHub. kplr uses the Mac's existing SSH credentials and the applicable forge CLI. If a forge has multiple configured repositories, select one with `--repo host/owner/repo` on PR commands.
+
+- `fetch` permits Git upload-pack, including clone, fetch, and ref listing.
+- `push` permits Git receive-pack. Branch protections on the forge still apply.
+- `pr_read` permits viewing and listing PR information.
+- `pr_write` permits supported PR creation, edits, review, comments, close, and reopen operations.
+- `pr_merge` permits the forge CLI’s PR merge operation.
+
+kplr reads policy from the manifest when the sandbox starts. Mount the project’s `.kplr` directory read-only inside the container so it cannot change the next launch’s policy. The policy scopes the host bridge. Local Git operations and access that comes from another surface, such as a signed-in browser, are governed separately.
