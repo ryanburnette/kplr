@@ -1,7 +1,7 @@
 package main
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -12,12 +12,25 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"syscall"
 	"text/tabwriter"
+
+	"github.com/ryanburnette/kplr/gitbridge"
 )
 
 //go:embed colima.sh
 var colimaLauncher string
+
+//go:embed go.mod gitbridge/main.go gitbridge/main_test.go gitbridge-client.go.txt
+var bridgeSources embed.FS
+
+type gitBridgeConfig struct {
+	GiteaRepo    string `json:"gitea_repo"`
+	GiteaHost    string `json:"gitea_host"`
+	GiteaSSHPort int    `json:"gitea_ssh_port"`
+	GitHubRepo   string `json:"github_repo"`
+}
 
 var firewallName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 var interfaceName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,15}$`)
@@ -25,7 +38,6 @@ var interfaceName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,15}$`)
 type colimaRuntime struct {
 	FirewallTable   string `json:"firewall_table"`
 	BridgeInterface string `json:"bridge_interface"`
-	GitBridgeSource string `json:"git_bridge_source"`
 }
 
 type mount struct {
@@ -40,10 +52,11 @@ type bridge struct {
 }
 
 type config struct {
-	Version     int           `json:"version"`
-	Runtime     colimaRuntime `json:"colima"`
-	DockerFiles []string      `json:"docker_files"`
-	Shell       string        `json:"shell"`
+	Version     int             `json:"version"`
+	Runtime     colimaRuntime   `json:"colima"`
+	GitBridge   gitBridgeConfig `json:"git_bridge"`
+	DockerFiles []string        `json:"docker_files"`
+	Shell       string          `json:"shell"`
 	Tools       struct {
 		Host      []string `json:"host"`
 		Container []string `json:"container"`
@@ -60,6 +73,9 @@ func main() {
 }
 
 func run(args []string, output io.Writer) error {
+	if len(args) == 1 && args[0] == "bridge-serve" {
+		return gitbridge.Run("git-bridge", []string{"serve"})
+	}
 	flags := flag.NewFlagSet("kplr", flag.ContinueOnError)
 	flags.SetOutput(output)
 	project := flags.String("C", ".", "project directory")
@@ -101,10 +117,29 @@ func run(args []string, output io.Writer) error {
 	if err := os.Chdir(root); err != nil {
 		return fmt.Errorf("enter project directory: %w", err)
 	}
+	binary, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("locate kplr: %w", err)
+	}
+	runtimeDir, err := os.MkdirTemp("", "kplr-runtime-")
+	if err != nil {
+		return fmt.Errorf("create kplr runtime directory: %w", err)
+	}
+	defer os.RemoveAll(runtimeDir)
+	bridgeContext := filepath.Join(runtimeDir, "gitbridge")
+	if err := writeBridgeContext(bridgeContext); err != nil {
+		return err
+	}
 	for name, value := range map[string]string{
-		"KPLR_FIREWALL_TABLE":    cfg.Runtime.FirewallTable,
-		"KPLR_BRIDGE_INTERFACE":  cfg.Runtime.BridgeInterface,
-		"KPLR_GIT_BRIDGE_SOURCE": cfg.Runtime.GitBridgeSource,
+		"KPLR_FIREWALL_TABLE":     cfg.Runtime.FirewallTable,
+		"KPLR_BRIDGE_INTERFACE":   cfg.Runtime.BridgeInterface,
+		"KPLR_BINARY":             binary,
+		"KPLR_RUNTIME_DIR":        runtimeDir,
+		"KPLR_GIT_BRIDGE_CONTEXT": bridgeContext,
+		"KPLR_GITEA_HOST":         cfg.GitBridge.GiteaHost,
+		"KPLR_GITEA_SSH_PORT":     strconv.Itoa(cfg.GitBridge.GiteaSSHPort),
+		"KPLR_GITEA_REPO":      cfg.GitBridge.GiteaRepo,
+		"KPLR_GITHUB_REPO":     cfg.GitBridge.GitHubRepo,
 	} {
 		if err := os.Setenv(name, value); err != nil {
 			return fmt.Errorf("set runtime configuration %s: %w", name, err)
@@ -132,14 +167,20 @@ func readConfig(root string) (config, error) {
 	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
 		return cfg, errors.New("project manifest must contain exactly one JSON object")
 	}
-	if cfg.Version != 2 {
+	if cfg.Version != 3 {
 		return cfg, fmt.Errorf("unsupported manifest version %d", cfg.Version)
 	}
 	if !firewallName.MatchString(cfg.Runtime.FirewallTable) || !interfaceName.MatchString(cfg.Runtime.BridgeInterface) {
 		return cfg, errors.New("colima requires a valid firewall table and bridge interface")
 	}
-	if !filepath.IsLocal(cfg.Runtime.GitBridgeSource) {
-		return cfg, errors.New("Git bridge source must be relative to the project")
+	if repo := os.Getenv("KPLR_GITEA_REPO"); repo != "" {
+		cfg.GitBridge.GiteaRepo = repo
+	}
+	if repo := os.Getenv("KPLR_GITHUB_REPO"); repo != "" {
+		cfg.GitBridge.GitHubRepo = repo
+	}
+	if err := gitbridge.ValidateRepositories(cfg.GitBridge.GiteaRepo, cfg.GitBridge.GitHubRepo, cfg.GitBridge.GiteaHost, strconv.Itoa(cfg.GitBridge.GiteaSSHPort)); err != nil {
+		return cfg, fmt.Errorf("git_bridge: %w", err)
 	}
 	for _, file := range cfg.DockerFiles {
 		if !filepath.IsLocal(file) {
@@ -179,10 +220,38 @@ func inspect(output io.Writer, root string, cfg config) error {
 	for _, m := range cfg.Mounts {
 		fmt.Fprintf(w, "Mount\tdeclared %s\t%q → %q\n", m.Access, m.Name, m.Target)
 	}
+	fmt.Fprintln(w, "Git bridge\tconfigured\tkplr, credentials stay on the host")
+	if cfg.GitBridge.GiteaRepo != "" {
+		fmt.Fprintf(w, "Git bridge\tGitea\t%q (SSH port %d)\n", cfg.GitBridge.GiteaHost+"/"+cfg.GitBridge.GiteaRepo, cfg.GitBridge.GiteaSSHPort)
+	}
+	if cfg.GitBridge.GitHubRepo != "" {
+		fmt.Fprintf(w, "Git bridge\tGitHub\t%q\n", "github.com/"+cfg.GitBridge.GitHubRepo)
+	}
 	for _, b := range cfg.Bridges {
 		fmt.Fprintf(w, "Bridge\tdeclared\t%q — %q\n", b.Name, b.Scope)
 	}
 	return w.Flush()
+}
+
+func writeBridgeContext(contextDir string) error {
+	if err := os.MkdirAll(filepath.Join(contextDir, "gitbridge"), 0700); err != nil {
+		return fmt.Errorf("create Git bridge build context: %w", err)
+	}
+	for source, target := range map[string]string{
+		"go.mod":                  "go.mod",
+		"gitbridge/main.go":       "gitbridge/main.go",
+		"gitbridge/main_test.go":  "gitbridge/main_test.go",
+		"gitbridge-client.go.txt": "main.go",
+	} {
+		data, err := bridgeSources.ReadFile(source)
+		if err != nil {
+			return fmt.Errorf("read bundled bridge source %s: %w", source, err)
+		}
+		if err := os.WriteFile(filepath.Join(contextDir, target), data, 0600); err != nil {
+			return fmt.Errorf("write bridge source %s: %w", target, err)
+		}
+	}
+	return nil
 }
 
 func fileStatus(root, file string) string {

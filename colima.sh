@@ -1,6 +1,26 @@
 #!/bin/sh
 set -eu
 
+g_bridge_pid=
+g_bridge_port=
+fn_cleanup_bridge() {
+   if test -n "$g_bridge_pid"; then
+      kill -INT "$g_bridge_pid" 2> /dev/null || :
+      wait "$g_bridge_pid" 2> /dev/null || :
+   fi
+   if test -n "$g_bridge_port"; then
+      colima ssh -- sudo nft delete element inet "$KPLR_FIREWALL_TABLE" git_ports \
+         "{ $g_bridge_port }" > /dev/null 2>&1 || :
+   fi
+   rm -f "$KPLR_RUNTIME_DIR/port" "$KPLR_GIT_BRIDGE_CONTEXT/go.mod" \
+      "$KPLR_GIT_BRIDGE_CONTEXT/main.go" "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/main.go" \
+      "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/main_test.go"
+   rmdir "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge" "$KPLR_GIT_BRIDGE_CONTEXT" "$KPLR_RUNTIME_DIR"
+}
+trap fn_cleanup_bridge EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 KPLR_CODEX_AUTH="${CODEX_HOME:-$HOME/.codex}/auth.json"
 if ! test -r "$KPLR_CODEX_AUTH"; then
    printf '%s\n' "Codex credentials are unavailable at $KPLR_CODEX_AUTH" >&2
@@ -52,32 +72,15 @@ if test -r "$g_endpoint_file"; then
    fi
 fi
 
-g_bridge_dir=$(mktemp -d)
-g_bridge_pid=
-g_bridge_port=
-fn_cleanup_bridge() {
-   if test -n "$g_bridge_pid"; then
-      kill -INT "$g_bridge_pid" 2> /dev/null || :
-      wait "$g_bridge_pid" 2> /dev/null || :
-   fi
-   if test -n "$g_bridge_port"; then
-      colima ssh -- sudo nft delete element inet "$KPLR_FIREWALL_TABLE" git_ports \
-         "{ $g_bridge_port }" > /dev/null 2>&1 || :
-   fi
-   rm -f "$g_bridge_dir/git-bridge" "$g_bridge_dir/port"
-   rmdir "$g_bridge_dir"
-}
-trap fn_cleanup_bridge EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
-go -C "$KPLR_GIT_BRIDGE_SOURCE" build -o "$g_bridge_dir/git-bridge" .
 KPLR_GIT_BRIDGE_TOKEN=$(openssl rand -hex 32)
 export KPLR_GIT_BRIDGE_TOKEN
-"$g_bridge_dir/git-bridge" serve > "$g_bridge_dir/port" &
+(
+   cd "$KPLR_RUNTIME_DIR"
+   exec "$KPLR_BINARY" bridge-serve
+) > "$KPLR_RUNTIME_DIR/port" &
 g_bridge_pid=$!
 g_start_attempt=0
-while ! test -s "$g_bridge_dir/port"; do
+while ! test -s "$KPLR_RUNTIME_DIR/port"; do
    if ! kill -0 "$g_bridge_pid" 2> /dev/null || test "$g_start_attempt" -ge 10; then
       printf '%s\n' 'The Mac Git bridge did not start.' >&2
       exit 1
@@ -85,7 +88,7 @@ while ! test -s "$g_bridge_dir/port"; do
    g_start_attempt=$((g_start_attempt + 1))
    sleep 1
 done
-IFS= read -r g_bridge_port < "$g_bridge_dir/port"
+IFS= read -r g_bridge_port < "$KPLR_RUNTIME_DIR/port"
 KPLR_GIT_BRIDGE="192.168.5.2:$g_bridge_port"
 export KPLR_GIT_BRIDGE
 

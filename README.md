@@ -13,11 +13,15 @@ Put the project manifest at `.kplr/config.json`. Run `kplr -C /path/to/project i
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "colima": {
     "firewall_table": "example_sandbox",
-    "bridge_interface": "br-example",
-    "git_bridge_source": "git-bridge"
+    "bridge_interface": "br-example"
+  },
+  "git_bridge": {
+    "gitea_host": "git.example.org",
+    "gitea_repo": "owner/project",
+    "gitea_ssh_port": 443
   },
   "docker_files": ["Dockerfile", "compose.yaml", "compose.override.yaml"],
   "shell": "zsh + Starship",
@@ -27,11 +31,11 @@ Put the project manifest at `.kplr/config.json`. Run `kplr -C /path/to/project i
     {"name": "Agent instructions", "target": "/workspace/AGENTS.md", "access": "rw"}
   ],
   "bridges": [
-    {"name": "Git", "scope": "configured repositories; credentials on the Mac"}
+    {"name": "Chrome", "scope": "host browser when debugging is enabled"}
   ]
 }
 ```
 
-`inspect` checks host tools and Docker file presence. Container tools, mounts, and bridges are declarations. It needs no Docker daemon and performs no launch. `run` configures the Colima firewall and bridges, then runs the project’s Compose sandbox service. Pass `--build` immediately after `run` to rebuild first. Set the Compose network’s bridge interface to the value declared in the manifest. The Git bridge source stays in the project for now. Only run projects you trust.
+`inspect` checks host tools and Docker file presence. Container tools, mounts, and bridges are declarations. It needs no Docker daemon and performs no launch. `run` configures the Colima firewall and bridges, then runs the project’s Compose sandbox service. Pass `--build` immediately after `run` to rebuild first. Set the Compose network’s bridge interface to the value declared in the manifest. kplr owns the Git bridge server and supplies client source to Compose through the `kplr_gitbridge` additional build context at `KPLR_GIT_BRIDGE_CONTEXT`. The manifest can also set `git_bridge.github_repo`. Only run projects you trust.
 
-Later, inspect the resolved container mounts and active bridges alongside the plan. Move the Git bridge source into kplr while keeping project-specific Docker configuration with each project.
+Later, inspect the resolved container mounts and active bridges alongside the plan.
