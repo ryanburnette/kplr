@@ -3,7 +3,17 @@ set -eu
 
 g_bridge_pid=
 g_bridge_port=
+g_inference_pid=
+g_inference_port=
 fn_cleanup_bridge() {
+   if test -n "$g_inference_pid"; then
+      kill -TERM "$g_inference_pid" 2> /dev/null || :
+      wait "$g_inference_pid" 2> /dev/null || :
+   fi
+   if test -n "$g_inference_port"; then
+      colima ssh -- sudo nft delete element inet "$KPLR_FIREWALL_TABLE" inference_ports \
+         "{ $g_inference_port }" > /dev/null 2>&1 || :
+   fi
    if test -n "$g_bridge_pid"; then
       kill -INT "$g_bridge_pid" 2> /dev/null || :
       wait "$g_bridge_pid" 2> /dev/null || :
@@ -12,7 +22,7 @@ fn_cleanup_bridge() {
       colima ssh -- sudo nft delete element inet "$KPLR_FIREWALL_TABLE" git_ports \
          "{ $g_bridge_port }" > /dev/null 2>&1 || :
    fi
-   rm -f "$KPLR_RUNTIME_DIR/port" "$KPLR_GIT_BRIDGE_CONTEXT/go.mod" \
+   rm -f "$KPLR_RUNTIME_DIR/port" "$KPLR_RUNTIME_DIR/inference-port" "$KPLR_GIT_BRIDGE_CONTEXT/go.mod" \
       "$KPLR_GIT_BRIDGE_CONTEXT/main.go" "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/main.go" \
       "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge/main_test.go"
    rmdir "$KPLR_GIT_BRIDGE_CONTEXT/gitbridge" "$KPLR_GIT_BRIDGE_CONTEXT" "$KPLR_RUNTIME_DIR"
@@ -92,6 +102,37 @@ IFS= read -r g_bridge_port < "$KPLR_RUNTIME_DIR/port"
 KPLR_GIT_BRIDGE="192.168.5.2:$g_bridge_port"
 export KPLR_GIT_BRIDGE
 
+unset KPLR_INFERENCE_URL KPLR_INFERENCE_TOKEN
+g_inference_element=
+if test -n "$KPLR_INFERENCE_MODEL"; then
+   g_codex_home=${CODEX_HOME:-$HOME/.codex}
+   for g_policy in "$g_codex_home/cloud-requirements-cache.json" \
+      "/Library/Application Support/OpenAI/Codex/requirements.toml" /etc/codex/requirements.toml; do
+      if test -s "$g_policy"; then
+         printf '%s\n' 'kplr: inference bridge is unavailable with managed Codex requirements' >&2
+         exit 1
+      fi
+   done
+   KPLR_INFERENCE_TOKEN=$(openssl rand -hex 32)
+   export KPLR_INFERENCE_MODEL KPLR_INFERENCE_TOKEN
+   "$KPLR_BINARY" inference-serve > "$KPLR_RUNTIME_DIR/inference-port" &
+   g_inference_pid=$!
+   g_start_attempt=0
+   while ! test -s "$KPLR_RUNTIME_DIR/inference-port"; do
+      if ! kill -0 "$g_inference_pid" 2> /dev/null || test "$g_start_attempt" -ge 10; then
+         printf '%s\n' 'The Mac inference bridge did not start.' >&2
+         exit 1
+      fi
+      g_start_attempt=$((g_start_attempt + 1))
+      sleep 1
+   done
+   IFS= read -r g_inference_port < "$KPLR_RUNTIME_DIR/inference-port"
+   KPLR_INFERENCE_URL="http://192.168.5.2:$g_inference_port/v1"
+   export KPLR_INFERENCE_URL
+   g_inference_element="add element inet $KPLR_FIREWALL_TABLE inference_ports { $g_inference_port }"
+   printf '%s\n' "kplr: Codex inference bridge active for $KPLR_INFERENCE_MODEL" >&2
+fi
+
 printf '%s\n' 'kplr: applying Colima firewall and Git bridge' >&2
 if test -n "$g_browser_rule"; then
    printf '%s\n' 'kplr: Chrome debugging detected; allowing the Chrome port' >&2
@@ -99,6 +140,7 @@ fi
 colima ssh -- sudo nft -f - << EOF
 add table inet ${KPLR_FIREWALL_TABLE}
 add set inet ${KPLR_FIREWALL_TABLE} git_ports { type inet_service; }
+add set inet ${KPLR_FIREWALL_TABLE} inference_ports { type inet_service; }
 add chain inet ${KPLR_FIREWALL_TABLE} vm_input
 add chain inet ${KPLR_FIREWALL_TABLE} forwarded
 add chain inet ${KPLR_FIREWALL_TABLE} egress
@@ -128,10 +170,12 @@ table inet ${KPLR_FIREWALL_TABLE} {
       meta nfproto ipv6 counter drop
       $g_browser_rule
       ip daddr 192.168.5.2 tcp dport @git_ports accept
+      ip daddr 192.168.5.2 tcp dport @inference_ports accept
       ip daddr @blocked_ipv4 counter drop
    }
 }
 add element inet ${KPLR_FIREWALL_TABLE} git_ports { $g_bridge_port }
+$g_inference_element
 EOF
 
 printf '%s\n' 'kplr: starting Docker sandbox' >&2

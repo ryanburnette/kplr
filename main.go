@@ -17,6 +17,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/ryanburnette/kplr/gitbridge"
+	"github.com/ryanburnette/kplr/inference"
 )
 
 //go:embed colima.sh
@@ -24,6 +25,10 @@ var colimaLauncher string
 
 //go:embed go.mod gitbridge/main.go gitbridge/main_test.go gitbridge-client.go.txt
 var bridgeSources embed.FS
+
+type inferenceConfig struct {
+	Model string `json:"model"`
+}
 
 type gitBridgeConfig struct {
 	GiteaRepo    string `json:"gitea_repo"`
@@ -52,11 +57,12 @@ type bridge struct {
 }
 
 type config struct {
-	Version     int             `json:"version"`
-	Runtime     colimaRuntime   `json:"colima"`
-	GitBridge   gitBridgeConfig `json:"git_bridge"`
-	DockerFiles []string        `json:"docker_files"`
-	Shell       string          `json:"shell"`
+	Version     int              `json:"version"`
+	Runtime     colimaRuntime    `json:"colima"`
+	GitBridge   gitBridgeConfig  `json:"git_bridge"`
+	Inference   *inferenceConfig `json:"codex_inference"`
+	DockerFiles []string         `json:"docker_files"`
+	Shell       string           `json:"shell"`
 	Tools       struct {
 		Host      []string `json:"host"`
 		Container []string `json:"container"`
@@ -73,6 +79,9 @@ func main() {
 }
 
 func run(args []string, output io.Writer) error {
+	if len(args) == 1 && args[0] == "inference-serve" {
+		return inference.Serve(os.Getenv("KPLR_INFERENCE_MODEL"), os.Getenv("KPLR_INFERENCE_TOKEN"), os.Getenv("KPLR_CODEX_AUTH"))
+	}
 	if len(args) == 1 && args[0] == "bridge-serve" {
 		return gitbridge.Run("git-bridge", []string{"serve"})
 	}
@@ -130,7 +139,12 @@ func run(args []string, output io.Writer) error {
 	if err := writeBridgeContext(bridgeContext); err != nil {
 		return err
 	}
+	model := ""
+	if cfg.Inference != nil {
+		model = cfg.Inference.Model
+	}
 	for name, value := range map[string]string{
+		"KPLR_INFERENCE_MODEL":    model,
 		"KPLR_FIREWALL_TABLE":     cfg.Runtime.FirewallTable,
 		"KPLR_BRIDGE_INTERFACE":   cfg.Runtime.BridgeInterface,
 		"KPLR_BINARY":             binary,
@@ -182,6 +196,9 @@ func readConfig(root string) (config, error) {
 	if err := gitbridge.ValidateRepositories(cfg.GitBridge.GiteaRepo, cfg.GitBridge.GitHubRepo, cfg.GitBridge.GiteaHost, strconv.Itoa(cfg.GitBridge.GiteaSSHPort)); err != nil {
 		return cfg, fmt.Errorf("git_bridge: %w", err)
 	}
+	if cfg.Inference != nil && !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`).MatchString(cfg.Inference.Model) {
+		return cfg, errors.New("codex_inference requires a valid model name")
+	}
 	for _, file := range cfg.DockerFiles {
 		if !filepath.IsLocal(file) {
 			return cfg, fmt.Errorf("Docker file %q must be relative to the project", file)
@@ -219,6 +236,9 @@ func inspect(output io.Writer, root string, cfg config) error {
 	}
 	for _, m := range cfg.Mounts {
 		fmt.Fprintf(w, "Mount\tdeclared %s\t%q → %q\n", m.Access, m.Name, m.Target)
+	}
+	if cfg.Inference != nil {
+		fmt.Fprintf(w, "Codex inference\tconfigured\t%q via ChatGPT on the Mac; credentials stay on the host\n", cfg.Inference.Model)
 	}
 	fmt.Fprintln(w, "Git bridge\tconfigured\tkplr, credentials stay on the host")
 	if cfg.GitBridge.GiteaRepo != "" {
