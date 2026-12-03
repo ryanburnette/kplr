@@ -23,7 +23,7 @@ import (
 //go:embed colima.sh
 var colimaLauncher string
 
-//go:embed go.mod gitbridge/main.go gitbridge/main_test.go gitbridge/policy.go gitbridge-client.go.txt
+//go:embed go.mod gitbridge/*.go gitbridge-client.go.txt
 var bridgeSources embed.FS
 
 type inferenceConfig struct {
@@ -247,11 +247,13 @@ func writeBridgeContext(contextDir string) error {
 		return fmt.Errorf("create Git bridge build context: %w", err)
 	}
 	for source, target := range map[string]string{
-		"go.mod":                  "go.mod",
-		"gitbridge/main.go":       "gitbridge/main.go",
-		"gitbridge/main_test.go":  "gitbridge/main_test.go",
-		"gitbridge/policy.go":     "gitbridge/policy.go",
-		"gitbridge-client.go.txt": "main.go",
+		"go.mod":                    "go.mod",
+		"gitbridge/main.go":         "gitbridge/main.go",
+		"gitbridge/main_test.go":    "gitbridge/main_test.go",
+		"gitbridge/policy.go":       "gitbridge/policy.go",
+		"gitbridge/tea_api.go":      "gitbridge/tea_api.go",
+		"gitbridge/tea_api_test.go": "gitbridge/tea_api_test.go",
+		"gitbridge-client.go.txt":   "main.go",
 	} {
 		data, err := bridgeSources.ReadFile(source)
 		if err != nil {

@@ -54,6 +54,9 @@ func Run(tool string, args []string) error {
 		if len(args) == 3 && (args[0] == "pr" || args[0] == "pulls") && args[1] == "checkout" && prNumber.MatchString(args[2]) {
 			return checkoutPR(args[2])
 		}
+		if tool == "tea" && len(args) != 0 && args[0] == "api" {
+			return call(tool, args)
+		}
 		args, err := localPRBody(args)
 		if err != nil {
 			return err
@@ -158,7 +161,12 @@ func (b bridge) command(tool string, args []string) (string, []string, error) {
 	switch tool {
 	case "ssh":
 		return b.gitTransport(args)
-	case "gh", "tea":
+	case "tea":
+		if len(args) != 0 && args[0] == "api" {
+			return b.teaAPI(args[1:])
+		}
+		return b.pullRequest(tool, args)
+	case "gh":
 		return b.pullRequest(tool, args)
 	default:
 		return "", nil, errors.New("unsupported bridge command")
