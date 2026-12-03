@@ -13,8 +13,12 @@ Put the project manifest at `.kplr/config.json`. Run `kplr -C /path/to/project i
 
 ```json
 {
-  "version": 1,
-  "launcher": "./sandbox",
+  "version": 2,
+  "colima": {
+    "firewall_table": "example_sandbox",
+    "bridge_interface": "br-example",
+    "git_bridge_source": "git-bridge"
+  },
   "docker_files": ["Dockerfile", "compose.yaml", "compose.override.yaml"],
   "shell": "zsh + Starship",
   "tools": {"host": ["docker", "colima"], "container": ["codex", "git"]},
@@ -28,6 +32,6 @@ Put the project manifest at `.kplr/config.json`. Run `kplr -C /path/to/project i
 }
 ```
 
-`inspect` checks host tools and Docker file presence. Container tools, mounts, and bridges are declarations. It needs no Docker daemon and performs no launch. `run` executes the configured project launcher with the arguments after `run`, so the launcher still owns Docker, firewall, and bridge lifecycle. Only run launchers from projects you trust.
+`inspect` checks host tools and Docker file presence. Container tools, mounts, and bridges are declarations. It needs no Docker daemon and performs no launch. `run` configures the Colima firewall and bridges, then runs the project’s Compose sandbox service. Pass `--build` immediately after `run` to rebuild first. Set the Compose network’s bridge interface to the value declared in the manifest. The Git bridge source stays in the project for now. Only run projects you trust.
 
-Later, inspect the resolved container mounts and active bridges alongside the plan. Move reusable runtime operations into kplr while keeping project-specific Docker configuration with each project.
+Later, inspect the resolved container mounts and active bridges alongside the plan. Move the Git bridge source into kplr while keeping project-specific Docker configuration with each project.

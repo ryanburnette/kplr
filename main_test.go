@@ -12,7 +12,7 @@ func TestInspectSeparatesDeclaredAndObserved(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, ".kplr"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	data := []byte(`{"version":1,"launcher":"sandbox","docker_files":["compose.yaml"],"tools":{"container":["codex"]},"bridges":[{"name":"Git","scope":"configured repos"}]}`)
+	data := []byte(`{"version":2,"colima":{"firewall_table":"example","bridge_interface":"br-example","git_bridge_source":"git-bridge"},"docker_files":["compose.yaml","compose.override.yaml"],"tools":{"container":["codex"]},"bridges":[{"name":"Git","scope":"configured repos"}]}`)
 	if err := os.WriteFile(filepath.Join(root, ".kplr", "config.json"), data, 0600); err != nil {
 		t.Fatal(err)
 	}

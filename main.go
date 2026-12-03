@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -10,9 +11,22 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"syscall"
 	"text/tabwriter"
 )
+
+//go:embed colima.sh
+var colimaLauncher string
+
+var firewallName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+var interfaceName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,15}$`)
+
+type colimaRuntime struct {
+	FirewallTable   string `json:"firewall_table"`
+	BridgeInterface string `json:"bridge_interface"`
+	GitBridgeSource string `json:"git_bridge_source"`
+}
 
 type mount struct {
 	Name   string `json:"name"`
@@ -26,10 +40,10 @@ type bridge struct {
 }
 
 type config struct {
-	Version     int      `json:"version"`
-	Launcher    string   `json:"launcher"`
-	DockerFiles []string `json:"docker_files"`
-	Shell       string   `json:"shell"`
+	Version     int           `json:"version"`
+	Runtime     colimaRuntime `json:"colima"`
+	DockerFiles []string      `json:"docker_files"`
+	Shell       string        `json:"shell"`
 	Tools       struct {
 		Host      []string `json:"host"`
 		Container []string `json:"container"`
@@ -84,12 +98,21 @@ func run(args []string, output io.Writer) error {
 	if args[0] == "inspect" {
 		return inspect(output, root, cfg)
 	}
-	launcher := filepath.Join(root, cfg.Launcher)
 	if err := os.Chdir(root); err != nil {
 		return fmt.Errorf("enter project directory: %w", err)
 	}
-	if err := syscall.Exec(launcher, append([]string{launcher}, args[1:]...), os.Environ()); err != nil {
-		return fmt.Errorf("run launcher %q: %w", cfg.Launcher, err)
+	for name, value := range map[string]string{
+		"KPLR_FIREWALL_TABLE":    cfg.Runtime.FirewallTable,
+		"KPLR_BRIDGE_INTERFACE":  cfg.Runtime.BridgeInterface,
+		"KPLR_GIT_BRIDGE_SOURCE": cfg.Runtime.GitBridgeSource,
+	} {
+		if err := os.Setenv(name, value); err != nil {
+			return fmt.Errorf("set runtime configuration %s: %w", name, err)
+		}
+	}
+	command := append([]string{"sh", "-c", colimaLauncher, "kplr run"}, args[1:]...)
+	if err := syscall.Exec("/bin/sh", command, os.Environ()); err != nil {
+		return fmt.Errorf("start Colima sandbox: %w", err)
 	}
 	return nil
 }
@@ -109,11 +132,14 @@ func readConfig(root string) (config, error) {
 	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
 		return cfg, errors.New("project manifest must contain exactly one JSON object")
 	}
-	if cfg.Version != 1 {
+	if cfg.Version != 2 {
 		return cfg, fmt.Errorf("unsupported manifest version %d", cfg.Version)
 	}
-	if !filepath.IsLocal(cfg.Launcher) || filepath.Clean(cfg.Launcher) == "." {
-		return cfg, errors.New("launcher must be a path relative to the project")
+	if !firewallName.MatchString(cfg.Runtime.FirewallTable) || !interfaceName.MatchString(cfg.Runtime.BridgeInterface) {
+		return cfg, errors.New("colima requires a valid firewall table and bridge interface")
+	}
+	if !filepath.IsLocal(cfg.Runtime.GitBridgeSource) {
+		return cfg, errors.New("Git bridge source must be relative to the project")
 	}
 	for _, file := range cfg.DockerFiles {
 		if !filepath.IsLocal(file) {
@@ -132,7 +158,7 @@ func inspect(output io.Writer, root string, cfg config) error {
 	w := tabwriter.NewWriter(output, 0, 0, 3, ' ', tabwriter.DiscardEmptyColumns)
 	fmt.Fprintf(w, "kplr inspect\t%s\n\n", root)
 	fmt.Fprintln(w, "SURFACE\tSTATUS\tDETAIL")
-	fmt.Fprintf(w, "Launcher\t%s\t%q\n", fileStatus(root, cfg.Launcher), cfg.Launcher)
+	fmt.Fprintf(w, "Runtime\tdeclared\tColima, firewall %q on %q\n", cfg.Runtime.FirewallTable, cfg.Runtime.BridgeInterface)
 	for _, file := range cfg.DockerFiles {
 		fmt.Fprintf(w, "Docker file\t%s\t%q\n", fileStatus(root, file), file)
 	}
