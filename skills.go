@@ -23,6 +23,35 @@ type skillSelection struct {
 	Access string `json:"access,omitempty"`
 }
 
+type skillsConfig struct {
+	Selections []skillSelection `json:"selections"`
+}
+
+func configureSkills(c skillsConfig) (component, error) {
+	return c, validateSkills(c.Selections)
+}
+
+func (c skillsConfig) inspect(w io.Writer, _ string) {
+	catalog, catalogErr := skillCatalog()
+	for _, skill := range c.Selections {
+		status := "selected rw"
+		if skill.readOnly() {
+			status = "selected ro"
+		}
+		source, err := skillSource(catalog, skill.Name)
+		if catalogErr != nil || err != nil {
+			fmt.Fprintf(w, "Skill\tmissing\t%q\n", skill.Name)
+			continue
+		}
+		fmt.Fprintf(w, "Skill\t%s\t%q → %q\n", status, source, skillTarget+skill.Name)
+	}
+}
+
+func (c skillsConfig) prepare(p *launchPlan) error {
+	p.skills = c.Selections
+	return nil
+}
+
 func (s skillSelection) readOnly() bool { return s.Access != "rw" }
 
 func validateSkills(skills []skillSelection) error {
@@ -179,8 +208,7 @@ func saveSkills(root string, selected []skillSelection) error {
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		return err
 	}
-	manifest["skills"], err = json.Marshal(selected)
-	if err != nil {
+	if err := updateSkillSelections(manifest, selected); err != nil {
 		return err
 	}
 	data, err = json.MarshalIndent(manifest, "", "  ")
@@ -238,12 +266,12 @@ func writeSkillOverlay(location, catalog string, selected []skillSelection) erro
 }
 
 // skillComposeFiles appends the kplr-generated mounts to the recipe's Compose files.
-func skillComposeFiles(root, runtimeDir string, cfg config) (string, error) {
-	if len(cfg.Skills) == 0 {
+func skillComposeFiles(root, runtimeDir string, dockerFiles []string, selected []skillSelection) (string, error) {
+	if len(selected) == 0 {
 		return "", nil
 	}
 	var files []string
-	for _, name := range cfg.DockerFiles {
+	for _, name := range dockerFiles {
 		if ext := filepath.Ext(name); ext != ".yaml" && ext != ".yml" && ext != ".json" {
 			continue
 		}
@@ -268,8 +296,57 @@ func skillComposeFiles(root, runtimeDir string, cfg config) (string, error) {
 		return "", err
 	}
 	overlay := filepath.Join(runtimeDir, "skills.compose.json")
-	if err := writeSkillOverlay(overlay, catalog, cfg.Skills); err != nil {
+	if err := writeSkillOverlay(overlay, catalog, selected); err != nil {
 		return "", err
 	}
 	return strings.Join(append(files, overlay), "|"), nil
+}
+
+func updateSkillSelections(manifest map[string]json.RawMessage, selected []skillSelection) error {
+	var version int
+	if err := json.Unmarshal(manifest["version"], &version); err != nil {
+		return fmt.Errorf("read manifest version: %w", err)
+	}
+	if version == 4 {
+		data, err := json.Marshal(selected)
+		if err != nil {
+			return err
+		}
+		manifest["skills"] = data
+		return nil
+	}
+	var components map[string]json.RawMessage
+	if err := json.Unmarshal(manifest["components"], &components); err != nil {
+		return fmt.Errorf("read manifest components: %w", err)
+	}
+	if components == nil {
+		return errors.New("manifest requires components")
+	}
+	name := "skills"
+	found := false
+	for instance, raw := range components {
+		var spec componentSpec
+		if err := json.Unmarshal(raw, &spec); err != nil {
+			return err
+		}
+		if spec.Type == "mount/host-skills" {
+			name, found = instance, true
+			break
+		}
+	}
+	if !found {
+		for suffix := 2; components[name] != nil; suffix++ {
+			name = fmt.Sprintf("skills-%d", suffix)
+		}
+	}
+	settings, err := json.Marshal(skillsConfig{Selections: selected})
+	if err != nil {
+		return err
+	}
+	components[name], err = json.Marshal(componentSpec{Type: "mount/host-skills", Config: settings})
+	if err != nil {
+		return err
+	}
+	manifest["components"], err = json.Marshal(components)
+	return err
 }
