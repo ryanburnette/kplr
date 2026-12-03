@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"text/tabwriter"
 )
 
 const skillTarget = "/home/sandbox/.agents/skills/"
@@ -31,7 +30,7 @@ func configureSkills(c skillsConfig) (component, error) {
 	return c, validateSkills(c.Selections)
 }
 
-func (c skillsConfig) inspect(w io.Writer, _ string) {
+func (c skillsConfig) inspect(w *cliTable, _ string) {
 	catalog, catalogErr := skillCatalog()
 	for _, skill := range c.Selections {
 		status := "selected rw"
@@ -40,10 +39,10 @@ func (c skillsConfig) inspect(w io.Writer, _ string) {
 		}
 		source, err := skillSource(catalog, skill.Name)
 		if catalogErr != nil || err != nil {
-			fmt.Fprintf(w, "Skill\tmissing\t%q\n", skill.Name)
+			w.row("Skill", "missing", fmt.Sprintf("%q", skill.Name))
 			continue
 		}
-		fmt.Fprintf(w, "Skill\t%s\t%q → %q\n", status, source, skillTarget+skill.Name)
+		w.row("Skill", status, fmt.Sprintf("%q → %q", source, skillTarget+skill.Name))
 	}
 }
 
@@ -121,12 +120,11 @@ func listSkills(output io.Writer, catalog string, selected []skillSelection, fil
 		}
 	}
 	slices.Sort(names)
-	w := tabwriter.NewWriter(output, 0, 0, 3, ' ', 0)
-	fmt.Fprintf(w, "Host skills in %s\nSKILL\tSTATUS\n", catalog)
+	w := new(cliTable)
 	for _, name := range names {
-		fmt.Fprintf(w, "%s\t%s\n", name, states[name])
+		w.row(name, states[name])
 	}
-	return w.Flush()
+	return w.write(output, "skills", catalog, "SKILL", "STATUS")
 }
 
 func skillsCommand(root string, selected []skillSelection, args []string, output io.Writer) error {

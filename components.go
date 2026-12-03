@@ -28,7 +28,7 @@ type recipe struct {
 }
 
 type component interface {
-	inspect(io.Writer, string)
+	inspect(*cliTable, string)
 	prepare(*launchPlan) error
 }
 

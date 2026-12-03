@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -43,8 +42,8 @@ func configureCodexAgent(c codexAgentConfig) (component, error) {
 	return c, nil
 }
 
-func (c codexAgentConfig) inspect(w io.Writer, _ string) {
-	fmt.Fprintf(w, "Codex agent\tconfigured\t%q, %s inference, inner sandbox %q, daemon disabled: %t\n", c.Executable, c.Inference, c.SandboxMode, c.DisableDaemon)
+func (c codexAgentConfig) inspect(w *cliTable, _ string) {
+	w.row("Codex agent", "configured", fmt.Sprintf("%q, %s inference, inner sandbox %q, daemon disabled: %t", c.Executable, c.Inference, c.SandboxMode, c.DisableDaemon))
 }
 
 func (c codexAgentConfig) prepare(p *launchPlan) error {
@@ -72,8 +71,8 @@ func configureProjectAgent(c projectAgentConfig) (component, error) {
 	return c, nil
 }
 
-func (c projectAgentConfig) inspect(w io.Writer, _ string) {
-	fmt.Fprintf(w, "Agent launcher\tdeclared\t%q under .kplr\n", c.Launcher)
+func (c projectAgentConfig) inspect(w *cliTable, _ string) {
+	w.row("Agent launcher", "declared", fmt.Sprintf("%q under .kplr", c.Launcher))
 }
 
 func (c projectAgentConfig) prepare(p *launchPlan) error {

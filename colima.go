@@ -4,7 +4,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -64,27 +63,27 @@ func configureColima(cfg colimaConfig) (component, error) {
 	return cfg, nil
 }
 
-func (c colimaConfig) inspect(w io.Writer, root string) {
-	fmt.Fprintf(w, "Runtime\tdeclared\tColima, firewall %q on %q\n", c.Firewall.FirewallTable, c.Firewall.BridgeInterface)
+func (c colimaConfig) inspect(w *cliTable, root string) {
+	w.row("Runtime", "declared", fmt.Sprintf("Colima, firewall %q on %q", c.Firewall.FirewallTable, c.Firewall.BridgeInterface))
 	for _, file := range c.DockerFiles {
-		fmt.Fprintf(w, "Docker file\t%s\t%q\n", fileStatus(root, file), file)
+		w.row("Docker file", fileStatus(root, file), fmt.Sprintf("%q", file))
 	}
 	if c.Shell != "" {
-		fmt.Fprintf(w, "Shell\tdeclared\t%q\n", c.Shell)
+		w.row("Shell", "declared", fmt.Sprintf("%q", c.Shell))
 	}
 	for _, tool := range c.Tools.Host {
 		location, err := exec.LookPath(tool)
 		if err != nil {
-			fmt.Fprintf(w, "Host tool\tmissing\t%q\n", tool)
+			w.row("Host tool", "missing", fmt.Sprintf("%q", tool))
 			continue
 		}
-		fmt.Fprintf(w, "Host tool\tfound\t%q → %q\n", tool, location)
+		w.row("Host tool", "found", fmt.Sprintf("%q → %q", tool, location))
 	}
 	for _, tool := range c.Tools.Container {
-		fmt.Fprintf(w, "Container tool\tdeclared\t%q\n", tool)
+		w.row("Container tool", "declared", fmt.Sprintf("%q", tool))
 	}
 	for _, m := range c.Mounts {
-		fmt.Fprintf(w, "Mount\tdeclared %s\t%q → %q\n", m.Access, m.Name, m.Target)
+		w.row("Mount", "declared "+m.Access, fmt.Sprintf("%q → %q", m.Name, m.Target))
 	}
 	for _, b := range c.DeclaredBridges {
 		b.inspect(w, root)

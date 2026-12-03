@@ -34,7 +34,7 @@ fn_start_bridge() {
    b_attempt=0
    while ! test -s "$b_port_file"; do
       if ! kill -0 "$b_pid" 2> /dev/null || test "$b_attempt" -ge 10; then
-         printf 'kplr: %s did not start\n' "$a_worker" >&2
+         "$KPLR_BINARY" __status error "$a_worker did not start"
          exit 1
       fi
       b_attempt=$((b_attempt + 1))
@@ -43,7 +43,7 @@ fn_start_bridge() {
    IFS= read -r b_port < "$b_port_file"
    case "$b_port" in
       '' | *[!0-9]*)
-         printf 'kplr: %s did not publish a port\n' "$a_worker" >&2
+         "$KPLR_BINARY" __status error "$a_worker did not publish a port"
          exit 1
          ;;
    esac
@@ -61,7 +61,7 @@ trap 'exit 143' TERM
 
 if test "${1:-}" = --build; then
    shift
-   printf '%s\n' 'kplr: building sandbox image' >&2
+   "$KPLR_BINARY" __status run "building sandbox image"
    docker --context colima compose build sandbox
 fi
 
@@ -73,7 +73,7 @@ for b_port in $g_bridge_ports; do
 add element inet $KPLR_FIREWALL_TABLE host_bridge_ports { $b_port }"
 done
 
-printf '%s\n' 'kplr: applying Colima firewall' >&2
+"$KPLR_BINARY" __status run "applying Colima firewall"
 colima ssh -- sudo nft -f - << EOF
 add table inet ${KPLR_FIREWALL_TABLE}
 add set inet ${KPLR_FIREWALL_TABLE} host_bridge_ports { type inet_service; }
@@ -112,5 +112,5 @@ table inet ${KPLR_FIREWALL_TABLE} {
 $g_bridge_elements
 EOF
 
-printf '%s\n' 'kplr: starting Docker sandbox' >&2
+"$KPLR_BINARY" __status run "starting Docker sandbox"
 docker --context colima compose run --rm sandbox "$@"

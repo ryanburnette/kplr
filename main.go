@@ -9,15 +9,21 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"text/tabwriter"
 )
 
 //go:embed go.mod bridge/git/*.go bridge/basecamp/client/*.go bridge/client/main.go
 var bridgeSources embed.FS
 
 func main() {
+	// The Colima launcher uses the same status template as the CLI.
+	if len(os.Args) == 4 && os.Args[1] == "__status" && (os.Args[2] == "run" || os.Args[2] == "error") {
+		if err := writeStatus(os.Stderr, os.Args[2], os.Args[3]); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		_ = writeStatus(os.Stderr, "error", err.Error())
 		os.Exit(1)
 	}
 }
@@ -67,16 +73,14 @@ func run(args []string, output io.Writer) error {
 	}
 	switch args[0] {
 	case "inspect":
-		w := tabwriter.NewWriter(output, 0, 0, 3, ' ', tabwriter.DiscardEmptyColumns)
-		fmt.Fprintf(w, "kplr inspect\t%s\n\n", root)
-		fmt.Fprintln(w, "SURFACE\tSTATUS\tDETAIL")
+		w := new(cliTable)
 		project.runtime.inspect(w, root)
 		for _, instance := range project.components {
 			if _, ok := instance.component.(runtimeComponent); !ok {
 				instance.inspect(w, root)
 			}
 		}
-		return w.Flush()
+		return w.write(output, "inspect", root, "SURFACE", "STATUS", "DETAIL")
 	case "skills":
 		for _, instance := range project.components {
 			if skills, ok := instance.component.(skillsConfig); ok {

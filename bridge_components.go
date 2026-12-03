@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -28,10 +27,10 @@ func configureGit(c gitBridgeConfig) (component, error) {
 	}
 	return c, nil
 }
-func (c gitBridgeConfig) inspect(w io.Writer, _ string) {
-	fmt.Fprintln(w, "Git bridge\tconfigured\tkplr, credentials stay on the host")
+func (c gitBridgeConfig) inspect(w *cliTable, _ string) {
+	w.row("Git bridge", "configured", "kplr, credentials stay on the host")
 	for _, r := range c.Repositories {
-		fmt.Fprintf(w, "Git bridge\t%s\t%q (SSH port %d): %s\n", r.Forge, r.Host+"/"+r.Repo, r.SSHPort, strings.Join(r.Allow, ", "))
+		w.row("Git bridge", r.Forge, fmt.Sprintf("%q (SSH port %d): %s", r.Host+"/"+r.Repo, r.SSHPort, strings.Join(r.Allow, ", ")))
 	}
 }
 func (c gitBridgeConfig) prepare(p *launchPlan) error {
@@ -60,8 +59,8 @@ func configureCodex(c inferenceConfig) (component, error) {
 	}
 	return c, nil
 }
-func (c inferenceConfig) inspect(w io.Writer, _ string) {
-	fmt.Fprintf(w, "Codex inference\tconfigured\t%q via ChatGPT on the Mac; credentials stay on the host\n", c.Model)
+func (c inferenceConfig) inspect(w *cliTable, _ string) {
+	w.row("Codex inference", "configured", fmt.Sprintf("%q via ChatGPT on the Mac; credentials stay on the host", c.Model))
 }
 func (c inferenceConfig) prepare(p *launchPlan) error {
 	codexHome := os.Getenv("CODEX_HOME")
@@ -99,8 +98,8 @@ func configureChat(route inference.ChatRoute) (component, error) {
 	}
 	return chatBridge(route), nil
 }
-func (c chatBridge) inspect(w io.Writer, _ string) {
-	fmt.Fprintf(w, "Chat inference\tconfigured\t%q via %q; credentials stay on the host\n", c.Model, c.Endpoint)
+func (c chatBridge) inspect(w *cliTable, _ string) {
+	w.row("Chat inference", "configured", fmt.Sprintf("%q via %q; credentials stay on the host", c.Model, c.Endpoint))
 }
 func (c chatBridge) prepare(p *launchPlan) error {
 	data, err := json.Marshal(c)
@@ -115,8 +114,8 @@ func (c chatBridge) prepare(p *launchPlan) error {
 type basecampConfig struct{}
 
 func configureBasecamp(c basecampConfig) (component, error) { return c, nil }
-func (basecampConfig) inspect(w io.Writer, _ string) {
-	fmt.Fprintln(w, "Basecamp CLI bridge\tconfigured\tall account API operations allowed by the Mac Basecamp login")
+func (basecampConfig) inspect(w *cliTable, _ string) {
+	w.row("Basecamp CLI bridge", "configured", "all account API operations allowed by the Mac Basecamp login")
 }
 func (basecampConfig) prepare(*launchPlan) error {
 
@@ -137,8 +136,8 @@ func configureChrome(c chromeConfig) (component, error) {
 	}
 	return c, nil
 }
-func (c chromeConfig) inspect(w io.Writer, _ string) {
-	fmt.Fprintf(w, "Bridge\tdeclared\t%q — %q\n", c.Name, c.Scope)
+func (c chromeConfig) inspect(w *cliTable, _ string) {
+	w.row("Bridge", "declared", fmt.Sprintf("%q — %q", c.Name, c.Scope))
 }
 func (chromeConfig) prepare(p *launchPlan) error {
 	home, err := os.UserHomeDir()
