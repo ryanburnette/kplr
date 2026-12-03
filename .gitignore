@@ -1,0 +1,10 @@
+LOCAL.md
+*.tmp
+*.tmp.d
+tmp/
+.env*
+*.jwk
+*.jwt
+*.pem
+*.key
+auth.json
