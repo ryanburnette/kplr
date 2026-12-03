@@ -77,8 +77,8 @@ printf '%s\n' 'kplr: applying Colima firewall' >&2
 colima ssh -- sudo nft -f - << EOF
 add table inet ${KPLR_FIREWALL_TABLE}
 add set inet ${KPLR_FIREWALL_TABLE} host_bridge_ports { type inet_service; }
-add chain inet ${KPLR_FIREWALL_TABLE} vm_input
-add chain inet ${KPLR_FIREWALL_TABLE} forwarded
+add chain inet ${KPLR_FIREWALL_TABLE} vm_input { type filter hook input priority -5; policy accept; }
+add chain inet ${KPLR_FIREWALL_TABLE} forwarded { type filter hook forward priority -5; policy accept; }
 add chain inet ${KPLR_FIREWALL_TABLE} egress
 flush chain inet ${KPLR_FIREWALL_TABLE} vm_input
 flush chain inet ${KPLR_FIREWALL_TABLE} forwarded
