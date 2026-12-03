@@ -1,6 +1,20 @@
 # kplr
 
-Inspect how a project exposes files, tools, and bridges to a local sandbox.
+kplr lets you give an agent a small, deliberate slice of the environment you already use. Keep your tools, skills, files, and logins on the host, then choose what a particular sandbox needs.
+
+## Design direction
+
+A **recipe** describes an agent’s working environment. It chooses where the agent runs, how it reaches inference, and which surfaces it can use. Docker on Colima and Codex are the current starting points. The recipe should eventually support different runtimes, agents, and model providers, including combinations with no bridge at all.
+
+A **surface** is anything the recipe exposes to the agent, including project instructions, files, skills, shell settings, tools, network destinations, and authenticated services. Describe access at the level that matters. For a directory that means the source, target, and read or write access. For Git that can mean fetch from one repository, push to another, and manage pull requests only where needed.
+
+A **bridge** exposes an operation backed by the host. The Git bridge is the example to build on. A sandbox can use the login you already have through a constrained interface, while the keys and tokens stay on the host. This keeps short-lived sandboxes practical without requiring a new forge token for each run. The bridge’s allowed actions and destinations are part of the recipe’s surface.
+
+**`kplr inspect` is the review point.** Before launch, a person should be able to see what an agent can read, change, reach, and do. During a run, inspection should distinguish what the recipe declares from what is actually mounted, reachable, or active. Show credential availability without showing values.
+
+Build outward from working recipes. Keep project-specific Docker and tool configuration with the project, and let runtime and bridge implementations report the capabilities they actually support. Grow shared interfaces when a second implementation makes the common behavior clear.
+
+## Getting started
 
 ```sh
 go install .
