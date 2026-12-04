@@ -78,7 +78,37 @@ Version 4 manifests still load through a compatibility reader. Use version 5 for
 
 `kplr run` prepares all enabled components and runs the runtime. The Colima runtime uses the Compose `sandbox` service. Pass `--build` immediately after `run` for an explicit rebuild. Set the Compose network interface to the name in `firewall.bridge_interface`. Add a `build/bridge-client` component to supply the bundled client source at `KPLR_GIT_BRIDGE_CONTEXT` for Compose additional build contexts. Add a `build/codex-version` component if the image takes the host CLI version via `KPLR_CODEX_VERSION`. Both build components use an empty config.
 
+## Apple Container for macOS
+
+Use `runtime/apple-container` for new sandbox recipes on Apple silicon with
+macOS 26 or later and Apple Container 1.7.1. Install Apple's signed
+`container` CLI, then run `container system start` and follow its kernel
+setup prompt. Existing recipes select their runtime by component type.
+`runtime/colima-compose` supports projects that use Docker Compose.
+
+The Apple runtime takes an image name, a Dockerfile, an explicit build file
+list, a default command, and mounts. `kplr run --build` builds the image.
+`build_inputs` maps image stage names to the launch plan's artifact
+variables. kplr stages these inputs as directories in the build context and
+adds a named stage for each input. `build_args` maps Dockerfile argument
+names to launch plan variables. `pass_env` names guest environment
+variables to copy from the plan or host, and `environment` sets literal
+values. Configured bridges supply their own guest connection variables.
+
+Bind mounts use directories, with project-relative, absolute, or
+`~/` sources. A mount with `volume: true` selects an Apple Container named
+volume. `local_mounts` can name a project-relative JSON file with an
+additional array of mounts. Give persistent mount directories ownership
+that matches the guest workload.
+
+The image needs `/bin/sh`, `nft`, and `setpriv`. At launch, kplr creates a
+network for the guest and relays declared host bridges through its gateway.
+A guest bootstrap installs packet filters before dropping privileges and
+starting the command. The filters allow public IPv4 egress and the launch's
+bridge ports, and block direct private IPv4 and non-loopback IPv6 traffic.
+
 ## Component contract
+
 
 The recipe has one runtime and supports one instance of each currently shipped type. Omit a component to launch without that capability. Colima consumes the skill mounts and host listeners contributed by enabled components. Recipes with multiple components share the same runtime for a launch.
 

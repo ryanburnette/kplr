@@ -74,15 +74,16 @@ func bridgeType[T any](configure func(T) (component, error), bridge hostBridge, 
 }
 
 var componentTypes = map[string]componentType{
-	"agent/codex":            componentConfig(configureCodexAgent),
-	"agent/opencode":         componentConfig(configureOpenCode),
-	"agent/launcher":         componentConfig(configureProjectAgent),
-	"runtime/colima-compose": componentConfig(configureColima),
-	"mount/host-skills":      componentConfig(configureSkills),
-	"bridge/chrome":          componentConfig(configureChrome),
-	"bridge/brave-search":    bridgeType(configureBrave, hostBridge{"brave-search-serve", "KPLR_BRAVE_TOKEN", "KPLR_BRAVE_URL", "http://", ""}, serveBrave),
-	"build/codex-version":    componentConfig(configureCodexVersion),
-	"build/bridge-client":    componentConfig(configureBridgeClient),
+	"agent/codex":             componentConfig(configureCodexAgent),
+	"agent/opencode":          componentConfig(configureOpenCode),
+	"agent/launcher":          componentConfig(configureProjectAgent),
+	"runtime/apple-container": componentConfig(configureApple),
+	"runtime/colima-compose":  componentConfig(configureColima),
+	"mount/host-skills":       componentConfig(configureSkills),
+	"bridge/chrome":           componentConfig(configureChrome),
+	"bridge/brave-search":     bridgeType(configureBrave, hostBridge{"brave-search-serve", "KPLR_BRAVE_TOKEN", "KPLR_BRAVE_URL", "http://", ""}, serveBrave),
+	"build/codex-version":     componentConfig(configureCodexVersion),
+	"build/bridge-client":     componentConfig(configureBridgeClient),
 	"bridge/git": bridgeType(configureGit, hostBridge{"bridge-serve", "KPLR_GIT_BRIDGE_TOKEN", "KPLR_GIT_BRIDGE", "", ""}, func() error {
 		return gitbridge.Run("git-bridge", []string{"serve"})
 	}),
@@ -204,6 +205,7 @@ type launchPlan struct {
 	environment             map[string]string
 	skills                  []skillSelection
 	bridges                 []hostBridge
+	appleContainer          bool
 	hostEndpoints           []hostEndpoint
 }
 

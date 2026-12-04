@@ -169,6 +169,9 @@ func (chromeConfig) prepare(p *launchPlan) error {
 		if address == "" {
 			address = "192.168.5.2"
 		}
+		if p.appleContainer {
+			address = loopback
+		}
 		ip, err := netip.ParseAddr(address)
 		if err != nil || !ip.Is4() {
 			return errors.New("BROWSER_USE_CHROME_HOST must be an IPv4 address")

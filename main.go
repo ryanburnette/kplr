@@ -23,6 +23,10 @@ func main() {
 		return
 	}
 	if err := run(os.Args[1:], os.Stdout); err != nil {
+		var workloadExit appleWorkloadExit
+		if errors.As(err, &workloadExit) {
+			os.Exit(workloadExit.code)
+		}
 		_ = writeStatus(os.Stderr, "error", err.Error())
 		os.Exit(1)
 	}
@@ -99,6 +103,7 @@ func run(args []string, output io.Writer) error {
 	}
 	defer os.RemoveAll(directory)
 	plan := &launchPlan{root: root, directory: directory, binary: binary, environment: make(map[string]string)}
+	_, plan.appleContainer = project.runtime.(appleConfig)
 	for _, instance := range project.components {
 		if err := instance.prepare(plan); err != nil {
 			return fmt.Errorf("prepare component %q: %w", instance.name, err)

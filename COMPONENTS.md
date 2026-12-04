@@ -6,19 +6,19 @@ A recipe names component instances and selects their implementations. A componen
 
 | Role | Owns | Current implementation |
 | --- | --- | --- |
-| Sandbox | Enforce and describe access to files, processes, networks, and host services. Every launch requires a sandbox. | The Colima launcher applies network rules. Compose defines mounts, container privileges, and the workload user. |
-| Runtime | Start and stop the workload and consume its launch inputs. | `runtime/colima-compose` provides both runtime and sandbox capabilities today. |
+| Sandbox | Enforce and describe access to files, processes, networks, and host services. Every launch requires a sandbox. | Colima applies network rules in its VM. Apple Container installs network rules in the guest before dropping privileges. Each adapter defines its mounts and workload user. |
+| Runtime | Start and stop the workload and consume its launch inputs. | `runtime/apple-container` and `runtime/colima-compose` each implement both roles. |
 | Agent adapter | Turn an agent selection and policy into a launchable entry point. | `agent/codex`, `agent/opencode`, and `agent/launcher` provide launcher artifacts. |
 | Inference route | Select the model, API protocol, and destination a client uses. | The Codex Responses bridge and Chat Completions bridge currently provide both an inference route and a host bridge. Codex can also use its native provider configuration. |
 | Bridge | Scope a workload's access to an operation backed by the host. | Git, Basecamp, Brave Search, Chrome debugging, and the two inference bridges. |
 | Resource provider | Contribute files, mounts, or build inputs. | Host skill mounts, the bundled bridge client, and the host Codex version input. |
 
-A component can provide more than one role. Separate implementations when there is an independent choice worth making. For example, Docker and Colima can stay paired in the standard runtime while that runtime is the only implementation that applies kplr's outer sandbox policy.
+A component can provide more than one role. Separate implementations when there is an independent choice worth making. Both runtimes apply their own sandbox policy through the same runtime interface.
 
 ## Current code map
 
 - The recipe registry, version compatibility, and CLI lifecycle are in `components.go`, `legacy.go`, and `main.go`.
-- Runtime and sandbox orchestration live in `colima.go` and `colima.sh`.
+- Runtime and sandbox orchestration live in `apple.go`, `apple-network.go`, `apple-bootstrap.sh`, `colima.go`, and `colima.sh`.
 - Agent launcher artifacts live in `agent/`. Their recipe bindings are in `agent_components.go`.
 - Bridge services and clients live in `bridge/`. Their recipe bindings are in `bridge_components.go`.
 - Resource provider implementations and skill selection live in `build_components.go` and `skills.go`.
