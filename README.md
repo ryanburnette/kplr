@@ -6,7 +6,7 @@ kplr lets you give an agent a small, deliberate slice of the environment you alr
 
 See [Component contracts](COMPONENTS.md) for roles, the current code map, and the extension plan.
 
-A **recipe** describes an agent’s working environment. It chooses where the agent runs, how it reaches inference, and which surfaces it can use. Docker on Colima and Codex are the current starting points. The recipe should eventually support different runtimes, agents, and model providers, including combinations with no bridge at all.
+A **recipe** describes an agent’s working environment. It chooses where the agent runs, how it reaches inference, and which surfaces it can use. Apple Container and Colima Compose are built-in runtimes. The recipe should eventually support different runtimes, agents, and model providers, including combinations with no bridge at all.
 
 A **surface** is anything the recipe exposes to the agent, including project instructions, files, skills, shell settings, tools, network destinations, and authenticated services. Describe access at the level that matters. For a directory that means the source, target, and read or write access. For Git that can mean fetch from one repository, push to another, and manage pull requests only where needed.
 
@@ -25,36 +25,23 @@ kplr run
 kplr run codex
 ```
 
-Put the project manifest at `.kplr/config.json`. Run `kplr -C /path/to/project inspect` to inspect it from another directory.
+Put the project manifest at `.kplr/config.json`. The example uses Apple
+Container on a supported Mac and assumes the project's Dockerfile supplies
+`/bin/sh`, `nft`, and `setpriv`. Run `kplr run --build` the first time.
+Run `kplr -C /path/to/project inspect` to inspect from another directory.
 
 ```json
 {
   "version": 5,
   "components": {
     "sandbox": {
-      "type": "runtime/colima-compose",
+      "type": "runtime/apple-container",
       "config": {
-        "firewall": {
-          "firewall_table": "example_sandbox",
-          "bridge_interface": "br-example"
-        },
-        "docker_files": [
-          "Dockerfile",
-          "compose.yaml",
-          "compose.override.yaml"
-        ],
-        "tools": {
-          "host": [
-            "docker",
-            "colima"
-          ]
-        },
+        "image": "kplr-example:local",
+        "dockerfile": "Dockerfile",
+        "command": ["/bin/sh"],
         "mounts": [
-          {
-            "name": "Workspace",
-            "target": "/workspace",
-            "access": "rw"
-          }
+          {"source": ".", "target": "/workspace", "access": "rw"}
         ]
       }
     },
@@ -62,9 +49,7 @@ Put the project manifest at `.kplr/config.json`. Run `kplr -C /path/to/project i
       "type": "mount/host-skills",
       "config": {
         "selections": [
-          {
-            "name": "shell-scripting"
-          }
+          {"name": "shell-scripting"}
         ]
       }
     }
@@ -74,7 +59,7 @@ Put the project manifest at `.kplr/config.json`. Run `kplr -C /path/to/project i
 
 Version 4 manifests still load through a compatibility reader. Use version 5 for new recipes.
 
-`kplr inspect` checks host tools, file presence, and selected skill sources without launching Docker. Mounts and container tools are declarations. Compose defines the effective container. Run recipes you trust.
+`kplr inspect` checks host tools, file presence, and selected skill sources without launching Docker. Mount and tool declarations describe the intended guest. With Colima, Compose defines the effective mounts and container settings. Run recipes you trust.
 
 `kplr run` prepares all enabled components and runs the runtime. The Colima runtime uses the Compose `sandbox` service. Pass `--build` immediately after `run` for an explicit rebuild. Set the Compose network interface to the name in `firewall.bridge_interface`. Add a `build/bridge-client` component to supply the bundled client source at `KPLR_GIT_BRIDGE_CONTEXT` for Compose additional build contexts. Add a `build/codex-version` component if the image takes the host CLI version via `KPLR_CODEX_VERSION`. Both build components use an empty config.
 
