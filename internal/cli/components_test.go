@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ryanburnette/kplr/internal/skills"
 )
 
 func TestVersionFiveRecipe(t *testing.T) {
@@ -36,7 +38,7 @@ func TestVersionFiveRecipe(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := saveSkills(root, []skillSelection{{Name: "example"}}); err != nil {
+		if err := saveSkills(root, []skills.Selection{{Name: "example"}}); err != nil {
 			t.Fatal(err)
 		}
 		updated, err := os.ReadFile(manifest)

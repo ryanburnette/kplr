@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -10,11 +10,15 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/ryanburnette/kplr/bridge/basecamp"
 	"github.com/ryanburnette/kplr/bridge/git"
 	"github.com/ryanburnette/kplr/bridge/inference"
+	"github.com/ryanburnette/kplr/internal/launch"
+	"github.com/ryanburnette/kplr/internal/runtime/apple"
+	"github.com/ryanburnette/kplr/internal/runtime/colima"
+	"github.com/ryanburnette/kplr/internal/skills"
+	"github.com/ryanburnette/kplr/internal/terminal"
 )
 
 type componentSpec struct {
@@ -28,13 +32,13 @@ type recipe struct {
 }
 
 type component interface {
-	inspect(*cliTable, string)
-	prepare(*launchPlan) error
+	Inspect(*terminal.Table, string)
+	Prepare(*launch.Plan) error
 }
 
 type componentType struct {
 	decode func(json.RawMessage) (component, error)
-	bridge hostBridge
+	bridge launch.BridgeWorker
 	serve  func() error
 }
 
@@ -50,18 +54,18 @@ func componentConfig[T any](configure func(T) (component, error)) componentType 
 
 type workerComponent struct {
 	component
-	bridge hostBridge
+	bridge launch.BridgeWorker
 }
 
-func (c workerComponent) prepare(p *launchPlan) error {
-	if err := c.component.prepare(p); err != nil {
+func (c workerComponent) Prepare(p *launch.Plan) error {
+	if err := c.component.Prepare(p); err != nil {
 		return err
 	}
-	p.bridges = append(p.bridges, c.bridge)
+	p.Bridges = append(p.Bridges, c.bridge)
 	return nil
 }
 
-func bridgeType[T any](configure func(T) (component, error), bridge hostBridge, serve func() error) componentType {
+func bridgeType[T any](configure func(T) (component, error), bridge launch.BridgeWorker, serve func() error) componentType {
 	entry := componentConfig(func(value T) (component, error) {
 		instance, err := configure(value)
 		if err != nil {
@@ -77,27 +81,27 @@ var componentTypes = map[string]componentType{
 	"agent/codex":             componentConfig(configureCodexAgent),
 	"agent/opencode":          componentConfig(configureOpenCode),
 	"agent/launcher":          componentConfig(configureProjectAgent),
-	"runtime/apple-container": componentConfig(configureApple),
-	"runtime/colima-compose":  componentConfig(configureColima),
+	"runtime/apple-container": runtimeType(apple.New),
+	"runtime/colima-compose":  runtimeType(colima.New),
 	"mount/host-skills":       componentConfig(configureSkills),
 	"bridge/chrome":           componentConfig(configureChrome),
-	"bridge/brave-search":     bridgeType(configureBrave, hostBridge{"brave-search-serve", "KPLR_BRAVE_TOKEN", "KPLR_BRAVE_URL", "http://", ""}, serveBrave),
+	"bridge/brave-search":     bridgeType(configureBrave, launch.BridgeWorker{Worker: "brave-search-serve", TokenEnv: "KPLR_BRAVE_TOKEN", EndpointEnv: "KPLR_BRAVE_URL", Prefix: "http://", Suffix: ""}, serveBrave),
 	"build/codex-version":     componentConfig(configureCodexVersion),
 	"build/bridge-client":     componentConfig(configureBridgeClient),
-	"bridge/git": bridgeType(configureGit, hostBridge{"bridge-serve", "KPLR_GIT_BRIDGE_TOKEN", "KPLR_GIT_BRIDGE", "", ""}, func() error {
+	"bridge/git": bridgeType(configureGit, launch.BridgeWorker{Worker: "bridge-serve", TokenEnv: "KPLR_GIT_BRIDGE_TOKEN", EndpointEnv: "KPLR_GIT_BRIDGE", Prefix: "", Suffix: ""}, func() error {
 		return gitbridge.Run("git-bridge", []string{"serve"})
 	}),
-	"bridge/codex-inference": bridgeType(configureCodex, hostBridge{"inference-serve", "KPLR_INFERENCE_TOKEN", "KPLR_INFERENCE_URL", "http://", "/v1"}, func() error {
+	"bridge/codex-inference": bridgeType(configureCodex, launch.BridgeWorker{Worker: "inference-serve", TokenEnv: "KPLR_INFERENCE_TOKEN", EndpointEnv: "KPLR_INFERENCE_URL", Prefix: "http://", Suffix: "/v1"}, func() error {
 		return inference.Serve(os.Getenv("KPLR_INFERENCE_MODEL"), os.Getenv("KPLR_INFERENCE_TOKEN"), os.Getenv("KPLR_CODEX_AUTH"))
 	}),
-	"bridge/chat-inference": bridgeType(configureChat, hostBridge{"chat-inference-serve", "KPLR_CHAT_TOKEN", "KPLR_CHAT_URL", "http://", "/v1"}, func() error {
+	"bridge/chat-inference": bridgeType(configureChat, launch.BridgeWorker{Worker: "chat-inference-serve", TokenEnv: "KPLR_CHAT_TOKEN", EndpointEnv: "KPLR_CHAT_URL", Prefix: "http://", Suffix: "/v1"}, func() error {
 		var route inference.ChatRoute
 		if err := json.Unmarshal([]byte(os.Getenv("KPLR_CHAT_ROUTE")), &route); err != nil {
 			return fmt.Errorf("read chat inference route: %w", err)
 		}
 		return route.Serve(os.Getenv("KPLR_CHAT_TOKEN"))
 	}),
-	"bridge/basecamp": bridgeType(configureBasecamp, hostBridge{"basecamp-serve", "KPLR_BASECAMP_TOKEN", "KPLR_BASECAMP_URL", "http://", ""}, func() error {
+	"bridge/basecamp": bridgeType(configureBasecamp, launch.BridgeWorker{Worker: "basecamp-serve", TokenEnv: "KPLR_BASECAMP_TOKEN", EndpointEnv: "KPLR_BASECAMP_URL", Prefix: "http://", Suffix: ""}, func() error {
 		return basecampbridge.Serve(os.Getenv("KPLR_BASECAMP_TOKEN"))
 	}),
 }
@@ -109,7 +113,17 @@ type recipeComponent struct {
 
 type runtimeComponent interface {
 	component
-	launch(*launchPlan, []string) error
+	Launch(*launch.Plan, []string) error
+}
+
+func runtimeType[T any, R runtimeComponent](configure func(T) (R, error)) componentType {
+	return componentConfig(func(settings T) (component, error) {
+		runtime, err := configure(settings)
+		if err != nil {
+			return nil, err
+		}
+		return runtime, nil
+	})
 }
 
 type projectRecipe struct {
@@ -164,7 +178,7 @@ func readRecipe(root string) (projectRecipe, error) {
 	outputs := make(map[string]string)
 	for _, name := range slices.Sorted(maps.Keys(manifest.Components)) {
 		spec := manifest.Components[name]
-		if !skillName.MatchString(name) {
+		if !skills.ValidName(name) {
 			return projectRecipe{}, fmt.Errorf("invalid component name %q", name)
 		}
 		entry, ok := componentTypes[spec.Type]
@@ -198,46 +212,4 @@ func readRecipe(root string) (projectRecipe, error) {
 		return projectRecipe{}, errors.New("recipe requires a runtime component")
 	}
 	return project, nil
-}
-
-type launchPlan struct {
-	root, directory, binary string
-	environment             map[string]string
-	skills                  []skillSelection
-	bridges                 []hostBridge
-	appleContainer          bool
-	hostEndpoints           []hostEndpoint
-}
-
-func (p *launchPlan) shellPlan() string {
-	var script strings.Builder
-	script.WriteString("unset BU_CDP_WS\n")
-	for _, kind := range slices.Sorted(maps.Keys(componentTypes)) {
-		entry := componentTypes[kind]
-		if entry.serve != nil {
-			fmt.Fprintf(&script, "unset %s %s\n", entry.bridge.token, entry.bridge.endpoint)
-		}
-	}
-	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
-	for _, name := range slices.Sorted(maps.Keys(p.environment)) {
-		fmt.Fprintf(&script, "export %s=%s\n", name, quote(p.environment[name]))
-	}
-	script.WriteString("fn_start_all_bridges() {\n:\n")
-	for _, b := range p.bridges {
-		script.WriteString("fn_start_bridge")
-		for _, arg := range []string{b.worker, b.token, b.endpoint, b.prefix, b.suffix} {
-			script.WriteString(" " + quote(arg))
-		}
-		script.WriteByte('\n')
-	}
-	script.WriteString("}\n")
-	return script.String()
-}
-
-type hostBridge struct {
-	worker, token, endpoint, prefix, suffix string
-}
-
-type hostEndpoint struct {
-	address, port string
 }

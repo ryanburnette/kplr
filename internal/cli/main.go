@@ -1,41 +1,42 @@
-package main
+package cli
 
 import (
-	"embed"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+
+	"github.com/ryanburnette/kplr/internal/launch"
+	"github.com/ryanburnette/kplr/internal/terminal"
 )
 
-//go:embed go.mod bridge/git/*.go bridge/basecamp/client/*.go bridge/client/main.go
-var bridgeSources embed.FS
-
-func main() {
+func Main() int {
 	// The Colima launcher uses the same status template as the CLI.
 	if len(os.Args) == 4 && os.Args[1] == "__status" && (os.Args[2] == "run" || os.Args[2] == "error") {
-		if err := writeStatus(os.Stderr, os.Args[2], os.Args[3]); err != nil {
-			os.Exit(1)
+		if err := terminal.Status(os.Stderr, os.Args[2], os.Args[3]); err != nil {
+			return 1
 		}
-		return
+		return 0
 	}
 	if err := run(os.Args[1:], os.Stdout); err != nil {
-		var workloadExit appleWorkloadExit
+		var workloadExit launch.WorkloadExit
 		if errors.As(err, &workloadExit) {
-			os.Exit(workloadExit.code)
+			return workloadExit.Code
 		}
-		_ = writeStatus(os.Stderr, "error", err.Error())
-		os.Exit(1)
+		_ = terminal.Status(os.Stderr, "error", err.Error())
+		return 1
 	}
+	return 0
 }
 
 func run(args []string, output io.Writer) error {
 	if len(args) == 1 {
 		for _, entry := range componentTypes {
-			if entry.serve != nil && entry.bridge.worker == args[0] {
+			if entry.serve != nil && entry.bridge.Worker == args[0] {
 				return entry.serve()
 			}
 		}
@@ -77,14 +78,14 @@ func run(args []string, output io.Writer) error {
 	}
 	switch args[0] {
 	case "inspect":
-		w := new(cliTable)
-		project.runtime.inspect(w, root)
+		w := new(terminal.Table)
+		project.runtime.Inspect(w, root)
 		for _, instance := range project.components {
 			if _, ok := instance.component.(runtimeComponent); !ok {
-				instance.inspect(w, root)
+				instance.Inspect(w, root)
 			}
 		}
-		return w.write(output, "inspect", root, "SURFACE", "STATUS", "DETAIL")
+		return w.Write(output, "inspect", root, "SURFACE", "STATUS", "DETAIL")
 	case "skills":
 		for _, instance := range project.components {
 			if skills, ok := instance.component.(skillsConfig); ok {
@@ -102,50 +103,23 @@ func run(args []string, output io.Writer) error {
 		return fmt.Errorf("create kplr runtime directory: %w", err)
 	}
 	defer os.RemoveAll(directory)
-	plan := &launchPlan{root: root, directory: directory, binary: binary, environment: make(map[string]string)}
-	_, plan.appleContainer = project.runtime.(appleConfig)
+	plan := &launch.Plan{Root: root, Directory: directory, Binary: binary, Environment: make(map[string]string)}
+	if err := project.runtime.Prepare(plan); err != nil {
+		return fmt.Errorf("prepare runtime: %w", err)
+	}
+	for _, kind := range slices.Sorted(maps.Keys(componentTypes)) {
+		entry := componentTypes[kind]
+		if entry.serve != nil {
+			plan.ClearBridgeEnv = append(plan.ClearBridgeEnv, entry.bridge.TokenEnv, entry.bridge.EndpointEnv)
+		}
+	}
 	for _, instance := range project.components {
-		if err := instance.prepare(plan); err != nil {
+		if _, ok := instance.component.(runtimeComponent); ok {
+			continue
+		}
+		if err := instance.Prepare(plan); err != nil {
 			return fmt.Errorf("prepare component %q: %w", instance.name, err)
 		}
 	}
-	return project.runtime.launch(plan, args[1:])
-}
-
-func writeBridgeContext(contextDir string) error {
-	return fs.WalkDir(bridgeSources, ".", func(source string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return fmt.Errorf("read bundled bridge source: %w", err)
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		target := source
-		if source == "bridge/client/main.go" {
-			target = "main.go"
-		}
-		file := filepath.Join(contextDir, target)
-		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
-			return fmt.Errorf("create bridge build context: %w", err)
-		}
-		data, err := bridgeSources.ReadFile(source)
-		if err != nil {
-			return fmt.Errorf("read bundled bridge source %s: %w", source, err)
-		}
-		if err := os.WriteFile(file, data, 0600); err != nil {
-			return fmt.Errorf("write bridge build context %s: %w", target, err)
-		}
-		return nil
-	})
-}
-
-func fileStatus(root, file string) string {
-	info, err := os.Stat(filepath.Join(root, file))
-	if err == nil && info.Mode().IsRegular() {
-		return "present"
-	}
-	if errors.Is(err, os.ErrNotExist) {
-		return "missing"
-	}
-	return "unavailable"
+	return project.runtime.Launch(plan, args[1:])
 }

@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ryanburnette/kplr/internal/skills"
 )
 
 func TestSkillsSelectWritableAndRemove(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	catalog, err := skillCatalog()
+	catalog, err := skills.Catalog()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +30,7 @@ func TestSkillsSelectWritableAndRemove(t *testing.T) {
 	if err := os.WriteFile(manifest, []byte(`{"version":4,"shell":"zsh"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	var selected []skillSelection
+	var selected []skills.Selection
 	for _, step := range []struct {
 		args   []string
 		count  int
@@ -46,7 +48,7 @@ func TestSkillsSelectWritableAndRemove(t *testing.T) {
 			t.Fatal(err)
 		}
 		var saved struct {
-			Skills []skillSelection
+			Skills []skills.Selection
 			Shell  string
 		}
 		if err := json.Unmarshal(data, &saved); err != nil {
@@ -56,48 +58,5 @@ func TestSkillsSelectWritableAndRemove(t *testing.T) {
 			t.Fatalf("unexpected recipe after %v: %+v", step.args, saved)
 		}
 		selected = saved.Skills
-	}
-}
-
-func TestSkillOverlayResolvesSourceAndAccess(t *testing.T) {
-	root := t.TempDir()
-	source := filepath.Join(root, "installed skill")
-	if err := os.Mkdir(source, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(source, "SKILL.md"), []byte("# Example"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"default-access", "editable"} {
-		if err := os.Symlink(source, filepath.Join(root, name)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	location := filepath.Join(root, "overlay.json")
-	if err := writeSkillOverlay(location, root, []skillSelection{{Name: "default-access"}, {Name: "editable", Access: "rw"}}); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(location)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var overlay struct {
-		Services map[string]struct {
-			Volumes []struct {
-				Source   string
-				ReadOnly bool `json:"read_only"`
-			}
-		}
-	}
-	if err := json.Unmarshal(data, &overlay); err != nil {
-		t.Fatal(err)
-	}
-	volumes := overlay.Services["sandbox"].Volumes
-	canonical, err := filepath.EvalSymlinks(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(volumes) != 2 || volumes[0].Source != canonical || !volumes[0].ReadOnly || volumes[1].ReadOnly {
-		t.Fatalf("unexpected skill mounts: %+v", volumes)
 	}
 }

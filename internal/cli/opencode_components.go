@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/ryanburnette/kplr/agent"
+	"github.com/ryanburnette/kplr/internal/agent"
+	"github.com/ryanburnette/kplr/internal/launch"
+	"github.com/ryanburnette/kplr/internal/terminal"
 )
 
 func (openCodeAgentConfig) launcherSlot() string { return "opencode" }
@@ -45,11 +47,11 @@ func configureOpenCode(c openCodeAgentConfig) (component, error) {
 	return c, nil
 }
 
-func (c openCodeAgentConfig) inspect(w *cliTable, _ string) {
-	w.row("OpenCode agent", "configured", fmt.Sprintf("%q, standalone: %t, seed host preferences: %t", c.Executable, c.Standalone, c.SeedHostPreferences))
+func (c openCodeAgentConfig) Inspect(w *terminal.Table, _ string) {
+	w.AddRow("OpenCode agent", "configured", fmt.Sprintf("%q, standalone: %t, seed host preferences: %t", c.Executable, c.Standalone, c.SeedHostPreferences))
 }
 
-func (c openCodeAgentConfig) prepare(p *launchPlan) error {
+func (c openCodeAgentConfig) Prepare(p *launch.Plan) error {
 	prefs := c.Preferences
 	if c.SeedHostPreferences {
 		hostConfig := os.Getenv("XDG_CONFIG_HOME")
@@ -76,13 +78,13 @@ func (c openCodeAgentConfig) prepare(p *launchPlan) error {
 	if err != nil {
 		return fmt.Errorf("encode OpenCode terminal preferences: %w", err)
 	}
-	directory, err := agent.WriteOpenCodeLauncher(p.directory)
+	directory, err := agent.WriteOpenCodeLauncher(p.Directory)
 	if err != nil {
 		return err
 	}
-	p.environment["KPLR_AGENT_OPENCODE_CONTEXT"] = directory
-	p.environment["KPLR_OPENCODE_PREFERENCES"] = string(data)
-	p.environment["KPLR_OPENCODE_EXECUTABLE"] = c.Executable
-	p.environment["KPLR_OPENCODE_STANDALONE"] = strconv.FormatBool(c.Standalone)
+	p.Environment["KPLR_AGENT_OPENCODE_CONTEXT"] = directory
+	p.Environment["KPLR_OPENCODE_PREFERENCES"] = string(data)
+	p.Environment["KPLR_OPENCODE_EXECUTABLE"] = c.Executable
+	p.Environment["KPLR_OPENCODE_STANDALONE"] = strconv.FormatBool(c.Standalone)
 	return nil
 }

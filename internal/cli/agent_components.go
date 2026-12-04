@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -10,7 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ryanburnette/kplr/agent"
+	"github.com/ryanburnette/kplr/internal/agent"
+	"github.com/ryanburnette/kplr/internal/launch"
+	"github.com/ryanburnette/kplr/internal/terminal"
 )
 
 func (codexAgentConfig) launcherSlot() string { return "default" }
@@ -46,21 +48,21 @@ func configureCodexAgent(c codexAgentConfig) (component, error) {
 	return c, nil
 }
 
-func (c codexAgentConfig) inspect(w *cliTable, _ string) {
-	w.row("Codex agent", "configured", fmt.Sprintf("%q, %s inference, inner sandbox %q, daemon disabled: %t", c.Executable, c.Inference, c.SandboxMode, c.DisableDaemon))
+func (c codexAgentConfig) Inspect(w *terminal.Table, _ string) {
+	w.AddRow("Codex agent", "configured", fmt.Sprintf("%q, %s inference, inner sandbox %q, daemon disabled: %t", c.Executable, c.Inference, c.SandboxMode, c.DisableDaemon))
 }
 
-func (c codexAgentConfig) prepare(p *launchPlan) error {
-	directory, err := agent.WriteCodexLauncher(p.directory)
+func (c codexAgentConfig) Prepare(p *launch.Plan) error {
+	directory, err := agent.WriteCodexLauncher(p.Directory)
 	if err != nil {
 		return err
 	}
-	p.environment["KPLR_AGENT_CONTEXT"] = directory
-	p.environment["KPLR_CODEX_AGENT_CONTEXT"] = directory
-	p.environment["KPLR_CODEX_SANDBOX_MODE"] = c.SandboxMode
-	p.environment["KPLR_CODEX_DISABLE_DAEMON"] = strconv.FormatBool(c.DisableDaemon)
-	p.environment["KPLR_CODEX_EXECUTABLE"] = c.Executable
-	p.environment["KPLR_CODEX_INFERENCE"] = c.Inference
+	p.Environment["KPLR_AGENT_CONTEXT"] = directory
+	p.Environment["KPLR_CODEX_AGENT_CONTEXT"] = directory
+	p.Environment["KPLR_CODEX_SANDBOX_MODE"] = c.SandboxMode
+	p.Environment["KPLR_CODEX_DISABLE_DAEMON"] = strconv.FormatBool(c.DisableDaemon)
+	p.Environment["KPLR_CODEX_EXECUTABLE"] = c.Executable
+	p.Environment["KPLR_CODEX_INFERENCE"] = c.Inference
 	return nil
 }
 
@@ -88,12 +90,12 @@ func configureProjectAgent(c projectAgentConfig) (component, error) {
 	return c, nil
 }
 
-func (c projectAgentConfig) inspect(w *cliTable, _ string) {
-	w.row("Agent launcher", "declared", fmt.Sprintf("%q under .kplr", c.Launcher))
+func (c projectAgentConfig) Inspect(w *terminal.Table, _ string) {
+	w.AddRow("Agent launcher", "declared", fmt.Sprintf("%q under .kplr", c.Launcher))
 }
 
-func (c projectAgentConfig) prepare(p *launchPlan) error {
-	root, err := os.OpenRoot(filepath.Join(p.root, ".kplr"))
+func (c projectAgentConfig) Prepare(p *launch.Plan) error {
+	root, err := os.OpenRoot(filepath.Join(p.Root, ".kplr"))
 	if err != nil {
 		return fmt.Errorf("open project component directory: %w", err)
 	}
@@ -113,10 +115,10 @@ func (c projectAgentConfig) prepare(p *launchPlan) error {
 	if slot != "default" {
 		output = "KPLR_AGENT_" + strings.ToUpper(slot) + "_CONTEXT"
 	}
-	directory, err := agent.WriteLauncher(p.directory, slot, script, "")
+	directory, err := agent.WriteLauncher(p.Directory, slot, script, "")
 	if err != nil {
 		return err
 	}
-	p.environment[output] = directory
+	p.Environment[output] = directory
 	return nil
 }

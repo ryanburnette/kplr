@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -15,6 +15,8 @@ import (
 
 	"github.com/ryanburnette/kplr/bridge/git"
 	"github.com/ryanburnette/kplr/bridge/inference"
+	"github.com/ryanburnette/kplr/internal/launch"
+	"github.com/ryanburnette/kplr/internal/terminal"
 )
 
 type gitBridgeConfig struct {
@@ -27,13 +29,13 @@ func configureGit(c gitBridgeConfig) (component, error) {
 	}
 	return c, nil
 }
-func (c gitBridgeConfig) inspect(w *cliTable, _ string) {
-	w.row("Git bridge", "configured", "kplr, credentials stay on the host")
+func (c gitBridgeConfig) Inspect(w *terminal.Table, _ string) {
+	w.AddRow("Git bridge", "configured", "kplr, credentials stay on the host")
 	for _, r := range c.Repositories {
-		w.row("Git bridge", r.Forge, fmt.Sprintf("%q (SSH port %d): %s", r.Host+"/"+r.Repo, r.SSHPort, strings.Join(r.Allow, ", ")))
+		w.AddRow("Git bridge", r.Forge, fmt.Sprintf("%q (SSH port %d): %s", r.Host+"/"+r.Repo, r.SSHPort, strings.Join(r.Allow, ", ")))
 	}
 }
-func (c gitBridgeConfig) prepare(p *launchPlan) error {
+func (c gitBridgeConfig) Prepare(p *launch.Plan) error {
 	// The server requires an array even for an empty repository allowlist.
 	if c.Repositories == nil {
 		c.Repositories = []gitbridge.Repository{}
@@ -42,7 +44,7 @@ func (c gitBridgeConfig) prepare(p *launchPlan) error {
 	if err != nil {
 		return fmt.Errorf("encode Git repository policy: %w", err)
 	}
-	p.environment["KPLR_GIT_REPOSITORIES"] = string(data)
+	p.Environment["KPLR_GIT_REPOSITORIES"] = string(data)
 
 	return nil
 }
@@ -59,10 +61,10 @@ func configureCodex(c inferenceConfig) (component, error) {
 	}
 	return c, nil
 }
-func (c inferenceConfig) inspect(w *cliTable, _ string) {
-	w.row("Codex inference", "configured", fmt.Sprintf("%q via ChatGPT on the Mac; credentials stay on the host", c.Model))
+func (c inferenceConfig) Inspect(w *terminal.Table, _ string) {
+	w.AddRow("Codex inference", "configured", fmt.Sprintf("%q via ChatGPT on the Mac; credentials stay on the host", c.Model))
 }
-func (c inferenceConfig) prepare(p *launchPlan) error {
+func (c inferenceConfig) Prepare(p *launch.Plan) error {
 	codexHome := os.Getenv("CODEX_HOME")
 	if codexHome == "" {
 		home, err := os.UserHomeDir()
@@ -84,8 +86,8 @@ func (c inferenceConfig) prepare(p *launchPlan) error {
 	if err := file.Close(); err != nil {
 		return fmt.Errorf("close Codex credentials: %w", err)
 	}
-	p.environment["KPLR_CODEX_AUTH"] = auth
-	p.environment["KPLR_INFERENCE_MODEL"] = c.Model
+	p.Environment["KPLR_CODEX_AUTH"] = auth
+	p.Environment["KPLR_INFERENCE_MODEL"] = c.Model
 
 	return nil
 }
@@ -98,15 +100,15 @@ func configureChat(route inference.ChatRoute) (component, error) {
 	}
 	return chatBridge(route), nil
 }
-func (c chatBridge) inspect(w *cliTable, _ string) {
-	w.row("Chat inference", "configured", fmt.Sprintf("%q via %q; credentials stay on the host", c.Model, c.Endpoint))
+func (c chatBridge) Inspect(w *terminal.Table, _ string) {
+	w.AddRow("Chat inference", "configured", fmt.Sprintf("%q via %q; credentials stay on the host", c.Model, c.Endpoint))
 }
-func (c chatBridge) prepare(p *launchPlan) error {
+func (c chatBridge) Prepare(p *launch.Plan) error {
 	data, err := json.Marshal(c)
 	if err != nil {
 		return fmt.Errorf("encode chat inference route: %w", err)
 	}
-	p.environment["KPLR_CHAT_ROUTE"] = string(data)
+	p.Environment["KPLR_CHAT_ROUTE"] = string(data)
 
 	return nil
 }
@@ -114,10 +116,10 @@ func (c chatBridge) prepare(p *launchPlan) error {
 type basecampConfig struct{}
 
 func configureBasecamp(c basecampConfig) (component, error) { return c, nil }
-func (basecampConfig) inspect(w *cliTable, _ string) {
-	w.row("Basecamp CLI bridge", "configured", "all account API operations allowed by the Mac Basecamp login")
+func (basecampConfig) Inspect(w *terminal.Table, _ string) {
+	w.AddRow("Basecamp CLI bridge", "configured", "all account API operations allowed by the Mac Basecamp login")
 }
-func (basecampConfig) prepare(*launchPlan) error {
+func (basecampConfig) Prepare(*launch.Plan) error {
 
 	return nil
 }
@@ -136,10 +138,10 @@ func configureChrome(c chromeConfig) (component, error) {
 	}
 	return c, nil
 }
-func (c chromeConfig) inspect(w *cliTable, _ string) {
-	w.row("Bridge", "declared", fmt.Sprintf("%q — %q", c.Name, c.Scope))
+func (c chromeConfig) Inspect(w *terminal.Table, _ string) {
+	w.AddRow("Bridge", "declared", fmt.Sprintf("%q — %q", c.Name, c.Scope))
 }
-func (chromeConfig) prepare(p *launchPlan) error {
+func (chromeConfig) Prepare(p *launch.Plan) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("locate Chrome profile: %w", err)
@@ -169,16 +171,16 @@ func (chromeConfig) prepare(p *launchPlan) error {
 		if address == "" {
 			address = "192.168.5.2"
 		}
-		if p.appleContainer {
+		if p.RelaysHostBridges {
 			address = loopback
 		}
 		ip, err := netip.ParseAddr(address)
 		if err != nil || !ip.Is4() {
 			return errors.New("BROWSER_USE_CHROME_HOST must be an IPv4 address")
 		}
-		endpoint := hostEndpoint{ip.String(), strconv.FormatUint(port, 10)}
-		p.hostEndpoints = append(p.hostEndpoints, endpoint)
-		p.environment["BU_CDP_WS"] = "ws://" + net.JoinHostPort(endpoint.address, endpoint.port) + lines[1]
+		endpoint := launch.HostEndpoint{Address: ip.String(), Port: strconv.FormatUint(port, 10)}
+		p.HostEndpoints = append(p.HostEndpoints, endpoint)
+		p.Environment["BU_CDP_WS"] = "ws://" + net.JoinHostPort(endpoint.Address, endpoint.Port) + lines[1]
 		break
 	}
 	return nil

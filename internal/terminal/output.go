@@ -1,4 +1,4 @@
-package main
+package terminal
 
 import (
 	"fmt"
@@ -13,7 +13,7 @@ import (
 
 const statusLine = "%s  %s  %s\n"
 
-func writeStatus(output io.Writer, label, message string) error {
+func Status(output io.Writer, label, message string) error {
 	style := lipgloss.NewRenderer(output).NewStyle().Bold(true)
 	color := lipgloss.Color("6")
 	if label == "error" {
@@ -23,18 +23,18 @@ func writeStatus(output io.Writer, label, message string) error {
 	return err
 }
 
-type cliTable struct {
+type Table struct {
 	rows [][]string
 }
 
-func (t *cliTable) row(cells ...string) {
+func (t *Table) AddRow(cells ...string) {
 	for i, cell := range cells {
 		cells[i] = displayText(cell)
 	}
 	t.rows = append(t.rows, cells)
 }
 
-func (t *cliTable) write(output io.Writer, command, location string, headers ...string) error {
+func (t *Table) Write(output io.Writer, command, location string, headers ...string) error {
 	style := lipgloss.NewRenderer(output).NewStyle()
 	accent := style.Bold(true).Foreground(lipgloss.Color("6"))
 	grid := table.New().

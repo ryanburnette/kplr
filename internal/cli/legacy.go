@@ -1,24 +1,26 @@
-package main
+package cli
 
 import (
 	"encoding/json"
 	"fmt"
 
 	"github.com/ryanburnette/kplr/bridge/inference"
+	"github.com/ryanburnette/kplr/internal/runtime/colima"
+	"github.com/ryanburnette/kplr/internal/skills"
 )
 
 type legacyConfig struct {
 	Version     int                  `json:"version"`
-	Runtime     colimaFirewall       `json:"colima"`
+	Runtime     colima.Firewall      `json:"colima"`
 	Git         gitBridgeConfig      `json:"git_bridge"`
 	Codex       *inferenceConfig     `json:"codex_inference"`
 	Chat        *inference.ChatRoute `json:"openai_chat_inference"`
 	Basecamp    bool                 `json:"basecamp_bridge"`
 	DockerFiles []string             `json:"docker_files"`
 	Shell       string               `json:"shell"`
-	Tools       toolInventory        `json:"tools"`
-	Mounts      []mount              `json:"mounts"`
-	Skills      []skillSelection     `json:"skills"`
+	Tools       colima.Tools         `json:"tools"`
+	Mounts      []colima.Mount       `json:"mounts"`
+	Skills      []skills.Selection   `json:"skills"`
 	Bridges     []chromeConfig       `json:"bridges"`
 }
 
@@ -33,15 +35,15 @@ func (c legacyConfig) componentRecipe() (recipe, error) {
 		return nil
 	}
 	chrome := chromeConfig{}
-	var declared []chromeConfig
+	var declared []colima.BridgeDescription
 	for _, bridge := range c.Bridges {
 		if bridge.Name == "Chrome" && chrome.Name == "" {
 			chrome = bridge
 			continue
 		}
-		declared = append(declared, bridge)
+		declared = append(declared, colima.BridgeDescription{Name: bridge.Name, Scope: bridge.Scope})
 	}
-	runtime := colimaConfig{Firewall: c.Runtime, DockerFiles: c.DockerFiles, Shell: c.Shell, Tools: c.Tools, Mounts: c.Mounts, DeclaredBridges: declared}
+	runtime := colima.Config{Firewall: c.Runtime, DockerFiles: c.DockerFiles, Shell: c.Shell, Tools: c.Tools, Mounts: c.Mounts, DeclaredBridges: declared}
 	for _, entry := range []struct {
 		name, kind string
 		settings   any

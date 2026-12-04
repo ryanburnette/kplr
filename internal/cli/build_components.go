@@ -1,0 +1,46 @@
+package cli
+
+import (
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/ryanburnette/kplr/bridge"
+	"github.com/ryanburnette/kplr/internal/launch"
+	"github.com/ryanburnette/kplr/internal/terminal"
+)
+
+type codexVersionConfig struct{}
+
+func configureCodexVersion(c codexVersionConfig) (component, error) { return c, nil }
+
+func (codexVersionConfig) Inspect(w *terminal.Table, _ string) {
+	w.AddRow("Build input", "configured", "host Codex CLI version")
+}
+
+func (codexVersionConfig) Prepare(p *launch.Plan) error {
+	output, err := exec.Command("codex", "--version").Output()
+	if err != nil {
+		return fmt.Errorf("read host Codex version: %w", err)
+	}
+	p.Environment["KPLR_CODEX_VERSION"] = strings.TrimPrefix(strings.TrimSpace(string(output)), "codex-cli ")
+	return nil
+}
+
+type bridgeClientConfig struct{}
+
+func configureBridgeClient(c bridgeClientConfig) (component, error) { return c, nil }
+
+func (bridgeClientConfig) Inspect(w *terminal.Table, _ string) {
+	w.AddRow("Build input", "configured", "bundled bridge client source")
+}
+
+func (bridgeClientConfig) Prepare(p *launch.Plan) error {
+	context := filepath.Join(p.Directory, "gitbridge")
+	if err := bridge.WriteBuildContext(context); err != nil {
+		return err
+	}
+	p.Environment["KPLR_GIT_BRIDGE_CONTEXT"] = context
+	return nil
+}

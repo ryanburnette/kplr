@@ -1,4 +1,4 @@
-package main
+package apple
 
 import (
 	"bufio"
@@ -13,6 +13,8 @@ import (
 	"os/exec"
 	"strconv"
 	"time"
+
+	"github.com/ryanburnette/kplr/internal/launch"
 )
 
 type appleRelay struct {
@@ -20,16 +22,16 @@ type appleRelay struct {
 	port string
 }
 
-func startAppleWorker(ctx context.Context, p *launchPlan, worker hostBridge) (appleRelay, error) {
+func startAppleWorker(ctx context.Context, p *launch.Plan, worker launch.BridgeWorker) (appleRelay, error) {
 	var random [32]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return appleRelay{}, err
 	}
 	token := hex.EncodeToString(random[:])
-	cmd := exec.CommandContext(ctx, p.binary, worker.worker)
-	cmd.Dir = p.directory
-	cmd.Env = appleEnv(p.environment)
-	cmd.Env = append(cmd.Env, worker.token+"="+token)
+	cmd := exec.CommandContext(ctx, p.Binary, worker.Worker)
+	cmd.Dir = p.Directory
+	cmd.Env = appleEnv(p.Environment)
+	cmd.Env = append(cmd.Env, worker.TokenEnv+"="+token)
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -52,7 +54,7 @@ func startAppleWorker(ctx context.Context, p *launchPlan, worker hostBridge) (ap
 		if err != nil || n == 0 {
 			return appleRelay{}, errors.New("bridge did not publish a valid port")
 		}
-		p.environment[worker.token] = token
+		p.Environment[worker.TokenEnv] = token
 		return appleRelay{host: "127.0.0.1", port: port}, nil
 	case <-ctx.Done():
 		return appleRelay{}, ctx.Err()

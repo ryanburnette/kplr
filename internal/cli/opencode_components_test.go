@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/ryanburnette/kplr/internal/launch"
 )
 
 func TestOpenCodeSeedsSettingsOnce(t *testing.T) {
@@ -23,14 +25,14 @@ func TestOpenCodeSeedsSettingsOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := &launchPlan{directory: t.TempDir(), environment: map[string]string{}}
-	if err := adapter.prepare(plan); err != nil {
+	plan := &launch.Plan{Directory: t.TempDir(), Environment: map[string]string{}}
+	if err := adapter.Prepare(plan); err != nil {
 		t.Fatal(err)
 	}
 	run := func() {
 		t.Helper()
-		cmd := exec.Command("/bin/sh", filepath.Join(plan.environment["KPLR_AGENT_OPENCODE_CONTEXT"], "launcher"))
-		cmd.Env = append(cmd.Environ(), "XDG_CONFIG_HOME="+launchHome, "KPLR_OPENCODE_PREFERENCES="+plan.environment["KPLR_OPENCODE_PREFERENCES"], "KPLR_OPENCODE_EXECUTABLE="+plan.environment["KPLR_OPENCODE_EXECUTABLE"])
+		cmd := exec.Command("/bin/sh", filepath.Join(plan.Environment["KPLR_AGENT_OPENCODE_CONTEXT"], "launcher"))
+		cmd.Env = append(cmd.Environ(), "XDG_CONFIG_HOME="+launchHome, "KPLR_OPENCODE_PREFERENCES="+plan.Environment["KPLR_OPENCODE_PREFERENCES"], "KPLR_OPENCODE_EXECUTABLE="+plan.Environment["KPLR_OPENCODE_EXECUTABLE"])
 		if data, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("launch: %v: %s", err, data)
 		}

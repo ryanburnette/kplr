@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -8,97 +8,52 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/ryanburnette/kplr/internal/launch"
+	"github.com/ryanburnette/kplr/internal/skills"
+	"github.com/ryanburnette/kplr/internal/terminal"
 )
 
-const skillTarget = "/home/sandbox/.agents/skills/"
-
-var skillName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-
-type skillSelection struct {
-	Name   string `json:"name"`
-	Access string `json:"access,omitempty"`
-}
-
 type skillsConfig struct {
-	Selections []skillSelection `json:"selections"`
+	Selections []skills.Selection `json:"selections"`
 }
 
 func configureSkills(c skillsConfig) (component, error) {
-	return c, validateSkills(c.Selections)
+	return c, skills.Validate(c.Selections)
 }
 
-func (c skillsConfig) inspect(w *cliTable, _ string) {
-	catalog, catalogErr := skillCatalog()
+func (c skillsConfig) Inspect(w *terminal.Table, _ string) {
+	catalog, catalogErr := skills.Catalog()
 	for _, skill := range c.Selections {
 		status := "selected rw"
-		if skill.readOnly() {
+		if skill.ReadOnly() {
 			status = "selected ro"
 		}
-		source, err := skillSource(catalog, skill.Name)
+		source, err := skills.Source(catalog, skill.Name)
 		if catalogErr != nil || err != nil {
-			w.row("Skill", "missing", fmt.Sprintf("%q", skill.Name))
+			w.AddRow("Skill", "missing", fmt.Sprintf("%q", skill.Name))
 			continue
 		}
-		w.row("Skill", status, fmt.Sprintf("%q → %q", source, skillTarget+skill.Name))
+		w.AddRow("Skill", status, fmt.Sprintf("%q → %q", source, skills.Target+skill.Name))
 	}
 }
 
-func (c skillsConfig) prepare(p *launchPlan) error {
-	p.skills = c.Selections
+func (c skillsConfig) Prepare(p *launch.Plan) error {
+	p.Skills = c.Selections
 	return nil
 }
 
-func (s skillSelection) readOnly() bool { return s.Access != "rw" }
-
-func validateSkills(skills []skillSelection) error {
-	seen := make(map[string]bool)
-	for _, skill := range skills {
-		if !skillName.MatchString(skill.Name) || seen[skill.Name] {
-			return fmt.Errorf("invalid or duplicate skill name %q", skill.Name)
-		}
-		if skill.Access != "" && skill.Access != "ro" && skill.Access != "rw" {
-			return fmt.Errorf("skill %q requires ro or rw access", skill.Name)
-		}
-		seen[skill.Name] = true
-	}
-	return nil
-}
-
-func skillSource(catalog, name string) (string, error) {
-	source, err := filepath.EvalSymlinks(filepath.Join(catalog, name))
-	if err != nil {
-		return "", err
-	}
-	info, err := os.Stat(filepath.Join(source, "SKILL.md"))
-	if err != nil {
-		return "", err
-	}
-	if !info.Mode().IsRegular() {
-		return "", errors.New("SKILL.md is not a regular file")
-	}
-	return source, nil
-}
-
-func skillCatalog() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("locate host skill catalog: %w", err)
-	}
-	return filepath.Join(home, ".agents", "skills"), nil
-}
-
-func listSkills(output io.Writer, catalog string, selected []skillSelection, filter string) error {
+func listSkills(output io.Writer, catalog string, selected []skills.Selection, filter string) error {
 	entries, err := os.ReadDir(catalog)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("read host skill catalog: %w", err)
 	}
 	states := make(map[string]string)
 	for _, entry := range entries {
-		if name := entry.Name(); skillName.MatchString(name) {
-			if _, err := skillSource(catalog, name); err == nil {
+		if name := entry.Name(); skills.ValidName(name) {
+			if _, err := skills.Source(catalog, name); err == nil {
 				states[name] = "available"
 			}
 		}
@@ -107,7 +62,7 @@ func listSkills(output io.Writer, catalog string, selected []skillSelection, fil
 		switch {
 		case states[skill.Name] == "":
 			states[skill.Name] = "missing"
-		case skill.readOnly():
+		case skill.ReadOnly():
 			states[skill.Name] = "selected ro"
 		default:
 			states[skill.Name] = "selected rw"
@@ -120,15 +75,15 @@ func listSkills(output io.Writer, catalog string, selected []skillSelection, fil
 		}
 	}
 	slices.Sort(names)
-	w := new(cliTable)
+	w := new(terminal.Table)
 	for _, name := range names {
-		w.row(name, states[name])
+		w.AddRow(name, states[name])
 	}
-	return w.write(output, "skills", catalog, "SKILL", "STATUS")
+	return w.Write(output, "skills", catalog, "SKILL", "STATUS")
 }
 
-func skillsCommand(root string, selected []skillSelection, args []string, output io.Writer) error {
-	catalog, err := skillCatalog()
+func skillsCommand(root string, selected []skills.Selection, args []string, output io.Writer) error {
+	catalog, err := skills.Catalog()
 	if err != nil {
 		return err
 	}
@@ -164,18 +119,18 @@ func skillsCommand(root string, selected []skillSelection, args []string, output
 	}
 	updated := slices.Clone(selected)
 	for _, name := range flags.Args() {
-		entry := skillSelection{Name: name, Access: access}
-		if err := validateSkills([]skillSelection{entry}); err != nil {
+		entry := skills.Selection{Name: name, Access: access}
+		if err := skills.Validate([]skills.Selection{entry}); err != nil {
 			return err
 		}
-		index := slices.IndexFunc(updated, func(s skillSelection) bool { return s.Name == name })
+		index := slices.IndexFunc(updated, func(s skills.Selection) bool { return s.Name == name })
 		if args[0] == "remove" {
 			if index >= 0 {
 				updated = slices.Delete(updated, index, index+1)
 			}
 			continue
 		}
-		if _, err := skillSource(catalog, name); err != nil {
+		if _, err := skills.Source(catalog, name); err != nil {
 			return fmt.Errorf("skill %q is unavailable: %w", name, err)
 		}
 		if access == "ro" {
@@ -196,7 +151,7 @@ func skillsCommand(root string, selected []skillSelection, args []string, output
 	return listSkills(output, catalog, updated, "")
 }
 
-func saveSkills(root string, selected []skillSelection) error {
+func saveSkills(root string, selected []skills.Selection) error {
 	path := filepath.Join(root, ".kplr", "config.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -235,7 +190,7 @@ func saveSkills(root string, selected []skillSelection) error {
 	return os.Rename(file.Name(), path)
 }
 
-func writeSkillOverlay(location, catalog string, selected []skillSelection) error {
+func writeSkillOverlay(location, catalog string, selected []skills.Selection) error {
 	type volume struct {
 		Type     string          `json:"type"`
 		Source   string          `json:"source"`
@@ -245,13 +200,13 @@ func writeSkillOverlay(location, catalog string, selected []skillSelection) erro
 	}
 	volumes := make([]volume, 0, len(selected))
 	for _, skill := range selected {
-		source, err := skillSource(catalog, skill.Name)
+		source, err := skills.Source(catalog, skill.Name)
 		if err != nil {
 			return fmt.Errorf("selected skill %q is unavailable: %w", skill.Name, err)
 		}
 		volumes = append(volumes, volume{
 			Type: "bind", Source: strings.ReplaceAll(source, "$", "$$"),
-			Target: skillTarget + skill.Name, ReadOnly: skill.readOnly(),
+			Target: skills.Target + skill.Name, ReadOnly: skill.ReadOnly(),
 			Bind: map[string]bool{"create_host_path": false},
 		})
 	}
@@ -264,7 +219,7 @@ func writeSkillOverlay(location, catalog string, selected []skillSelection) erro
 }
 
 // skillComposeFiles appends the kplr-generated mounts to the recipe's Compose files.
-func skillComposeFiles(root, runtimeDir string, dockerFiles []string, selected []skillSelection) (string, error) {
+func skillComposeFiles(root, runtimeDir string, dockerFiles []string, selected []skills.Selection) (string, error) {
 	if len(selected) == 0 {
 		return "", nil
 	}
@@ -289,7 +244,7 @@ func skillComposeFiles(root, runtimeDir string, dockerFiles []string, selected [
 	if len(files) == 0 {
 		return "", errors.New("selecting skills requires a Compose file in docker_files")
 	}
-	catalog, err := skillCatalog()
+	catalog, err := skills.Catalog()
 	if err != nil {
 		return "", err
 	}
@@ -300,7 +255,7 @@ func skillComposeFiles(root, runtimeDir string, dockerFiles []string, selected [
 	return strings.Join(append(files, overlay), "|"), nil
 }
 
-func updateSkillSelections(manifest map[string]json.RawMessage, selected []skillSelection) error {
+func updateSkillSelections(manifest map[string]json.RawMessage, selected []skills.Selection) error {
 	var version int
 	if err := json.Unmarshal(manifest["version"], &version); err != nil {
 		return fmt.Errorf("read manifest version: %w", err)

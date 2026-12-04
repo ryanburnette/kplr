@@ -17,13 +17,13 @@ A component can provide more than one role. Separate implementations when there 
 
 ## Current code map
 
-- The recipe registry, version compatibility, and CLI lifecycle are in `components.go`, `legacy.go`, and `main.go`.
-- Runtime and sandbox orchestration live in `apple.go`, `apple-network.go`, `apple-bootstrap.sh`, `colima.go`, and `colima.sh`.
-- Agent launcher artifacts live in `agent/`. Their recipe bindings are in `agent_components.go`.
-- Bridge services and clients live in `bridge/`. Their recipe bindings are in `bridge_components.go`.
-- Resource provider implementations and skill selection live in `build_components.go` and `skills.go`.
+- The executable entry point is `cmd/kplr`. Recipe loading, component registration, compatibility, and CLI orchestration are in `internal/cli`.
+- Runtime adapters and sandbox enforcement live in `internal/runtime/apple` and `internal/runtime/colima`. Both consume the launch plan in `internal/launch`.
+- Agent launcher artifacts live in `internal/agent`. Their recipe bindings live in `internal/cli`.
+- Bridge services, clients, and embedded client source live in `bridge`. Their recipe bindings live in `internal/cli`.
+- The skill catalog lives in `internal/skills`. The CLI owns recipe editing and resource provider registration.
 
-Keep reusable implementation code with its role. Keep recipes, local adapters, and policy owned by a project beside its project files. Move runtime and resource code into role packages as stable interfaces emerge.
+Keep reusable implementation code with its role. Keep recipes, local adapters, and policy owned by a project beside its project files. Keep shared launch inputs in the launch plan and runtime-specific enforcement in the adapter packages.
 
 ## Launcher artifact contract
 

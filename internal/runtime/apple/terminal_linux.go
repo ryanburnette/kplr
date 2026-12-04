@@ -1,4 +1,4 @@
-package main
+package apple
 
 import "golang.org/x/sys/unix"
 

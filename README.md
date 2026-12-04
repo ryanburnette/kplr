@@ -19,7 +19,7 @@ A **component** is an implementation that participates in the recipe. The name i
 ## Getting started
 
 ```sh
-go install .
+go install ./cmd/kplr
 kplr inspect
 kplr run
 kplr run codex
@@ -97,7 +97,7 @@ bridge ports, and block direct private IPv4 and non-loopback IPv6 traffic.
 
 The recipe has one runtime and supports one instance of each currently shipped type. Omit a component to launch without that capability. Colima consumes the skill mounts and host listeners contributed by enabled components. Recipes with multiple components share the same runtime for a launch.
 
-To add a built-in type, register its typed config constructor in `components.go`. Implement validation in the constructor and implement inspection and preparation on the returned component. A runtime also implements launch. A managed host bridge can use the common worker registration, specifying the worker command and the environment variables the client consumes. Colima starts registered workers, allows their local ports through the firewall, and stops the workers when Compose exits. Component implementations are currently compiled into kplr.
+To add a built-in type, register its typed config constructor in `internal/cli/components.go`. Implement validation in the constructor and implement inspection and preparation on the returned component. A runtime also implements launch. A managed host bridge can use the common worker registration, specifying the worker command and the environment variables the client consumes. Colima starts registered workers, allows their local ports through the firewall, and stops the workers when Compose exits. Component implementations are currently compiled into kplr.
 
 ## Skills and tools
 

@@ -1,10 +1,12 @@
-package main
+package cli
 
 import (
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ryanburnette/kplr/internal/launch"
 )
 
 func TestRecipeCanReplaceAgentLauncher(t *testing.T) {
@@ -33,20 +35,20 @@ func TestRecipeCanReplaceAgentLauncher(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		plan := &launchPlan{root: root, directory: t.TempDir(), environment: make(map[string]string)}
+		plan := &launch.Plan{Root: root, Directory: t.TempDir(), Environment: make(map[string]string)}
 		for _, instance := range project.components {
-			if err := instance.prepare(plan); err != nil {
+			if err := instance.Prepare(plan); err != nil {
 				t.Fatal(err)
 			}
 		}
-		launcher, err := os.ReadFile(filepath.Join(plan.environment["KPLR_AGENT_CONTEXT"], "launcher"))
+		launcher, err := os.ReadFile(filepath.Join(plan.Environment["KPLR_AGENT_CONTEXT"], "launcher"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if step.want != "" && string(launcher) != step.want {
 			t.Fatalf("project launcher = %q, want %q", launcher, step.want)
 		}
-		if step.want == "" && (plan.environment["KPLR_CODEX_EXECUTABLE"] != "/opt/codex" || plan.environment["KPLR_CODEX_INFERENCE"] != "native") {
+		if step.want == "" && (plan.Environment["KPLR_CODEX_EXECUTABLE"] != "/opt/codex" || plan.Environment["KPLR_CODEX_INFERENCE"] != "native") {
 			t.Fatal("built-in settings did not reach the launcher")
 		}
 	}

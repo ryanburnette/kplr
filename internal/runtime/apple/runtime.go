@@ -1,4 +1,4 @@
-package main
+package apple
 
 import (
 	"context"
@@ -23,52 +23,56 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/ryanburnette/kplr/internal/launch"
+	"github.com/ryanburnette/kplr/internal/skills"
+	"github.com/ryanburnette/kplr/internal/terminal"
 )
 
-//go:embed apple-bootstrap.sh
+//go:embed bootstrap.sh
 var appleBootstrap []byte
 
-type appleMount struct {
+type Mount struct {
 	Source string `json:"source"`
 	Target string `json:"target"`
 	Access string `json:"access"`
 	Volume bool   `json:"volume,omitempty"`
 }
 
-type appleConfig struct {
+type Config struct {
 	Image       string            `json:"image"`
 	Dockerfile  string            `json:"dockerfile"`
 	BuildFiles  []string          `json:"build_files"`
 	BuildArgs   map[string]string `json:"build_args"`
 	BuildInputs map[string]string `json:"build_inputs"`
-	Mounts      []appleMount      `json:"mounts"`
+	Mounts      []Mount           `json:"mounts"`
 	LocalMounts string            `json:"local_mounts,omitempty"`
 	Environment map[string]string `json:"environment"`
 	PassEnv     []string          `json:"pass_env"`
 	Command     []string          `json:"command"`
 }
 
-func configureApple(c appleConfig) (component, error) {
+func New(c Config) (Config, error) {
 	if c.Image == "" || strings.HasPrefix(c.Image, "-") || !filepath.IsLocal(c.Dockerfile) || len(c.Command) == 0 {
-		return nil, errors.New("Apple Container requires an image, a project-relative Dockerfile, and a default command")
+		return Config{}, errors.New("Apple Container requires an image, a project-relative Dockerfile, and a default command")
 	}
 	for _, file := range c.BuildFiles {
 		if !filepath.IsLocal(file) || file == "." {
-			return nil, fmt.Errorf("invalid Apple Container build input %q", file)
+			return Config{}, fmt.Errorf("invalid Apple Container build input %q", file)
 		}
 	}
 	for name, input := range c.BuildInputs {
-		if !skillName.MatchString(name) || !skillName.MatchString(input) {
-			return nil, fmt.Errorf("invalid named build input %q", name)
+		if !skills.ValidName(name) || !skills.ValidName(input) {
+			return Config{}, fmt.Errorf("invalid named build input %q", name)
 		}
 	}
 	if c.LocalMounts != "" && !filepath.IsLocal(c.LocalMounts) {
-		return nil, errors.New("local mounts file must be project-relative")
+		return Config{}, errors.New("local mounts file must be project-relative")
 	}
 	return c, validateAppleMounts(c.Mounts)
 }
 
-func validateAppleMounts(mounts []appleMount) error {
+func validateAppleMounts(mounts []Mount) error {
 	for _, m := range mounts {
 		if m.Source == "" || !path.IsAbs(m.Target) || (m.Access != "ro" && m.Access != "rw") ||
 			strings.ContainsAny(m.Source+m.Target, ",\n\r") {
@@ -78,26 +82,26 @@ func validateAppleMounts(mounts []appleMount) error {
 	return nil
 }
 
-func (c appleConfig) inspect(w *cliTable, root string) {
-	w.row("Runtime", "declared", "Apple Container with guest firewall")
-	w.row("Image", "declared", c.Image)
-	w.row("Dockerfile", fileStatus(root, c.Dockerfile), c.Dockerfile)
+func (c Config) Inspect(w *terminal.Table, root string) {
+	w.AddRow("Runtime", "declared", "Apple Container with guest firewall")
+	w.AddRow("Image", "declared", c.Image)
+	w.AddRow("Dockerfile", launch.FileStatus(root, c.Dockerfile), c.Dockerfile)
 	binary, err := exec.LookPath("container")
 	if err != nil {
-		w.row("Host tool", "missing", "container")
+		w.AddRow("Host tool", "missing", "container")
 	} else {
-		w.row("Host tool", "found", binary)
+		w.AddRow("Host tool", "found", binary)
 	}
 	mounts, err := c.mounts(root)
 	if err != nil {
-		w.row("Mount", "invalid", err.Error())
+		w.AddRow("Mount", "invalid", err.Error())
 	}
 	for _, m := range mounts {
-		w.row("Mount", "declared "+m.Access, fmt.Sprintf("%q → %q", m.Source, m.Target))
+		w.AddRow("Mount", "declared "+m.Access, fmt.Sprintf("%q → %q", m.Source, m.Target))
 	}
 }
 
-func (c appleConfig) mounts(root string) ([]appleMount, error) {
+func (c Config) mounts(root string) ([]Mount, error) {
 	mounts := slices.Clone(c.Mounts)
 	if c.LocalMounts == "" {
 		return mounts, nil
@@ -109,7 +113,7 @@ func (c appleConfig) mounts(root string) ([]appleMount, error) {
 	if err != nil {
 		return mounts, fmt.Errorf("read local mounts: %w", err)
 	}
-	var local []appleMount
+	var local []Mount
 	if err := json.Unmarshal(data, &local); err != nil {
 		return mounts, fmt.Errorf("decode local mounts: %w", err)
 	}
@@ -119,23 +123,24 @@ func (c appleConfig) mounts(root string) ([]appleMount, error) {
 	return append(mounts, local...), nil
 }
 
-func (appleConfig) prepare(p *launchPlan) error {
+func (Config) Prepare(p *launch.Plan) error {
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 		return errors.New("Apple Container requires macOS on Apple silicon")
 	}
-	p.environment["KPLR_SANDBOX_UID"] = strconv.Itoa(os.Getuid())
-	p.environment["KPLR_SANDBOX_GID"] = strconv.Itoa(os.Getgid())
+	p.RelaysHostBridges = true
+	p.Environment["KPLR_SANDBOX_UID"] = strconv.Itoa(os.Getuid())
+	p.Environment["KPLR_SANDBOX_GID"] = strconv.Itoa(os.Getgid())
 
 	return nil
 }
 
-func (c appleConfig) build(ctx context.Context, cli string, p *launchPlan) error {
-	dir := filepath.Join(p.directory, "build")
+func (c Config) build(ctx context.Context, cli string, p *launch.Plan) error {
+	dir := filepath.Join(p.Directory, "build")
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return err
 	}
 	for _, file := range c.BuildFiles {
-		source, target := filepath.Join(p.root, file), filepath.Join(dir, file)
+		source, target := filepath.Join(p.Root, file), filepath.Join(dir, file)
 		info, err := os.Lstat(source)
 		if err != nil {
 			return fmt.Errorf("read build input %q: %w", file, err)
@@ -156,7 +161,7 @@ func (c appleConfig) build(ctx context.Context, cli string, p *launchPlan) error
 	}
 	var dockerfile strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(c.BuildInputs)) {
-		source := p.environment[c.BuildInputs[name]]
+		source := p.Environment[c.BuildInputs[name]]
 		if source == "" {
 			return fmt.Errorf("component did not provide context %q", c.BuildInputs[name])
 		}
@@ -166,7 +171,7 @@ func (c appleConfig) build(ctx context.Context, cli string, p *launchPlan) error
 		}
 		fmt.Fprintf(&dockerfile, "FROM scratch AS %s\nCOPY %s/ /\n", name, input)
 	}
-	original, err := os.ReadFile(filepath.Join(p.root, c.Dockerfile))
+	original, err := os.ReadFile(filepath.Join(p.Root, c.Dockerfile))
 	if err != nil {
 		return fmt.Errorf("read Dockerfile: %w", err)
 	}
@@ -176,10 +181,10 @@ func (c appleConfig) build(ctx context.Context, cli string, p *launchPlan) error
 	}
 	args := []string{"build", "--tag", c.Image}
 	for _, name := range slices.Sorted(maps.Keys(c.BuildArgs)) {
-		args = append(args, "--build-arg", name+"="+p.environment[c.BuildArgs[name]])
+		args = append(args, "--build-arg", name+"="+p.Environment[c.BuildArgs[name]])
 	}
 	args = append(args, dir)
-	_ = writeStatus(os.Stderr, "run", "building Apple Container image")
+	_ = terminal.Status(os.Stderr, "run", "building Apple Container image")
 	cmd := exec.CommandContext(ctx, cli, args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
@@ -203,7 +208,7 @@ func copyAppleFile(target, source string) (err error) {
 	return err
 }
 
-func (c appleConfig) launch(p *launchPlan, args []string) error {
+func (c Config) Launch(p *launch.Plan, args []string) error {
 	cli, err := exec.LookPath("container")
 	if err != nil {
 		return errors.New("Apple Container CLI is required")
@@ -222,8 +227,8 @@ func (c appleConfig) launch(p *launchPlan, args []string) error {
 	return c.runContainer(ctx, cli, p, args)
 }
 
-func (c appleConfig) runContainer(ctx context.Context, cli string, p *launchPlan, command []string) error {
-	name := filepath.Base(p.directory)
+func (c Config) runContainer(ctx context.Context, cli string, p *launch.Plan, command []string) error {
+	name := filepath.Base(p.Directory)
 	cleanup := func(args ...string) {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -262,29 +267,29 @@ func (c appleConfig) runContainer(ctx context.Context, cli string, p *launchPlan
 		guestEnv = make(map[string]string)
 	}
 	for _, name := range c.PassEnv {
-		if value, ok := p.environment[name]; ok {
+		if value, ok := p.Environment[name]; ok {
 			guestEnv[name] = value
 		} else if value, ok := os.LookupEnv(name); ok {
 			guestEnv[name] = value
 		}
 	}
 	var relays []appleRelay
-	for _, worker := range p.bridges {
+	for _, worker := range p.Bridges {
 		relay, err := startAppleWorker(ctx, p, worker)
 		if err != nil {
-			return fmt.Errorf("start %s: %w", worker.worker, err)
+			return fmt.Errorf("start %s: %w", worker.Worker, err)
 		}
 		relays = append(relays, relay)
-		guestEnv[worker.endpoint] = worker.prefix + net.JoinHostPort(gateway, relay.port) + worker.suffix
-		guestEnv[worker.token] = p.environment[worker.token]
+		guestEnv[worker.EndpointEnv] = worker.Prefix + net.JoinHostPort(gateway, relay.port) + worker.Suffix
+		guestEnv[worker.TokenEnv] = p.Environment[worker.TokenEnv]
 	}
-	if chrome := p.environment["BU_CDP_WS"]; chrome != "" && len(p.hostEndpoints) == 1 {
-		endpoint := p.hostEndpoints[0]
-		relays = append(relays, appleRelay{host: endpoint.address, port: endpoint.port})
-		guestEnv["BU_CDP_WS"] = strings.Replace(chrome, net.JoinHostPort(endpoint.address, endpoint.port), net.JoinHostPort(gateway, endpoint.port), 1)
+	if chrome := p.Environment["BU_CDP_WS"]; chrome != "" && len(p.HostEndpoints) == 1 {
+		endpoint := p.HostEndpoints[0]
+		relays = append(relays, appleRelay{host: endpoint.Address, port: endpoint.Port})
+		guestEnv["BU_CDP_WS"] = strings.Replace(chrome, net.JoinHostPort(endpoint.Address, endpoint.Port), net.JoinHostPort(gateway, endpoint.Port), 1)
 	}
 
-	bootstrap := filepath.Join(p.directory, "bootstrap")
+	bootstrap := filepath.Join(p.Directory, "bootstrap")
 	if err := os.Mkdir(bootstrap, 0700); err != nil {
 		return err
 	}
@@ -308,7 +313,7 @@ func (c appleConfig) runContainer(ctx context.Context, cli string, p *launchPlan
 	}
 	args = append(args, c.Image, "/run/kplr/bootstrap.sh", strconv.Itoa(os.Getuid()), strconv.Itoa(os.Getgid()))
 	args = append(args, command...)
-	_ = writeStatus(os.Stderr, "run", "starting Apple Container sandbox")
+	_ = terminal.Status(os.Stderr, "run", "starting Apple Container sandbox")
 	cmd := exec.CommandContext(ctx, cli, args...)
 	cmd.Env = appleEnv(guestEnv)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -343,8 +348,8 @@ func (c appleConfig) runContainer(ctx context.Context, cli string, p *launchPlan
 	}
 }
 
-func (c appleConfig) mountArgs(ctx context.Context, cli string, p *launchPlan) ([]string, error) {
-	mounts, err := c.mounts(p.root)
+func (c Config) mountArgs(ctx context.Context, cli string, p *launch.Plan) ([]string, error) {
+	mounts, err := c.mounts(p.Root)
 	if err != nil {
 		return nil, err
 	}
@@ -352,21 +357,21 @@ func (c appleConfig) mountArgs(ctx context.Context, cli string, p *launchPlan) (
 	if err != nil {
 		return nil, err
 	}
-	if len(p.skills) > 0 {
-		catalog, err := skillCatalog()
+	if len(p.Skills) > 0 {
+		catalog, err := skills.Catalog()
 		if err != nil {
 			return nil, err
 		}
-		for _, skill := range p.skills {
-			source, err := skillSource(catalog, skill.Name)
+		for _, skill := range p.Skills {
+			source, err := skills.Source(catalog, skill.Name)
 			if err != nil {
 				return nil, fmt.Errorf("locate skill %q: %w", skill.Name, err)
 			}
 			access := "rw"
-			if skill.readOnly() {
+			if skill.ReadOnly() {
 				access = "ro"
 			}
-			mounts = append(mounts, appleMount{Source: source, Target: skillTarget + skill.Name, Access: access})
+			mounts = append(mounts, Mount{Source: source, Target: skills.Target + skill.Name, Access: access})
 		}
 	}
 	var args []string
@@ -380,7 +385,7 @@ func (c appleConfig) mountArgs(ctx context.Context, cli string, p *launchPlan) (
 		kind, source := "bind", m.Source
 		if m.Volume {
 			kind = "volume"
-			if !skillName.MatchString(source) {
+			if !skills.ValidName(source) {
 				return nil, fmt.Errorf("invalid volume name %q", source)
 			}
 			if err := exec.CommandContext(ctx, cli, "volume", "inspect", source).Run(); err != nil {
@@ -393,7 +398,7 @@ func (c appleConfig) mountArgs(ctx context.Context, cli string, p *launchPlan) (
 				source = filepath.Join(home, strings.TrimPrefix(source, "~/"))
 			}
 			if !filepath.IsAbs(source) {
-				source = filepath.Join(p.root, source)
+				source = filepath.Join(p.Root, source)
 			}
 			info, err := os.Stat(source)
 			if err != nil || !info.IsDir() {
@@ -442,16 +447,10 @@ func isAppleGatewayUnavailable(err error) bool {
 	return errors.Is(err, syscall.EADDRNOTAVAIL)
 }
 
-type appleWorkloadExit struct{ code int }
-
-func (e appleWorkloadExit) Error() string {
-	return fmt.Sprintf("Apple Container workload exited with status %d", e.code)
-}
-
 func appleExitResult(err error) error {
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() > 0 {
-		return appleWorkloadExit{code: exit.ExitCode()}
+		return launch.WorkloadExit{Code: exit.ExitCode()}
 	}
 	return err
 }
