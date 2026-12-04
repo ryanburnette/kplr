@@ -99,6 +99,8 @@ constructor in [the component registry](internal/cli/components.go).
 Inspection describes access. Preparation contributes launch inputs. The
 runtime owns enforcement, process execution, and cleanup.
 
+Use `build/bridge-client` to bind guest command names to built-in or
+project-supplied clients.
 Use `agent/launcher` for a project-supplied launcher. Built-in component
 implementations are compiled into kplr. See [Component contracts](COMPONENTS.md)
 for extension boundaries and the source layout.

@@ -40,7 +40,35 @@ Both the built-in Codex component and the project launcher component implement t
 
 `inspect` reports the declared path without reading or running the launcher. At launch, kplr reads a regular file beneath `.kplr` and copies it into the build context. The runtime retains ownership of the sandbox. A launcher obtains any bridge connection or inference settings through the Compose service environment.
 
+## Guest bridge client contract
+
+`build/bridge-client` provides a Go build context at
+`KPLR_BRIDGE_CLIENT_CONTEXT`. Its `commands` map binds invocation names to
+guest clients. A project can build the shared executable as `kplr-bridge`
+and invoke it with a subcommand, or install aliases for selected commands.
+The dispatcher itself has no service-specific branches.
+
+A project can add a client without changing kplr. Declare its directory
+relative to `.kplr` in `project_clients`, and bind a command to that client:
+
+```json
+{
+  "type": "build/bridge-client",
+  "config": {
+    "commands": {"example": "example-client"},
+    "project_clients": {"example-client": "clients/example"}
+  }
+}
+```
+
+The selected directory supplies a standalone Go package with
+`Run(command string, args []string) error` and standard-library imports.
+kplr stages only the selected packages. This contract adds guest command
+implementations. Any host-side service access still requires a separately
+configured bridge.
+
 ## Next contracts
+
 
 - Define typed capabilities for other launch contributions and explicit recipe references where there is a choice of providers. Start with inference routes, so an agent can select an endpoint without knowing which bridge produced it.
 - Define the sandbox contract before allowing a project-supplied runtime to launch workloads. Inspection should identify the enforcement implementation and distinguish declared access from observed access.

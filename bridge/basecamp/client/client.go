@@ -59,3 +59,8 @@ func bridgeURL(address, token string) (*url.URL, error) {
 	}
 	return upstream, nil
 }
+
+// RunCommand adapts the Basecamp CLI to the shared guest command contract.
+func RunCommand(_ string, args []string) error {
+	return Run(args)
+}

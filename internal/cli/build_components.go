@@ -28,17 +28,17 @@ func (codexVersionConfig) Prepare(p *launch.Plan) error {
 	return nil
 }
 
-type bridgeClientConfig struct{}
+type bridgeClientConfig struct{ bridge.ClientConfig }
 
-func configureBridgeClient(c bridgeClientConfig) (component, error) { return c, nil }
+func configureBridgeClient(c bridgeClientConfig) (component, error) { return c, c.Validate() }
 
-func (bridgeClientConfig) Inspect(w *terminal.Table, _ string) {
-	w.AddRow("Build input", "configured", "bundled bridge client source")
+func (c bridgeClientConfig) Inspect(w *terminal.Table, _ string) {
+	w.AddRow("Build input", "configured", "bridge commands: "+strings.Join(c.CommandNames(), ", "))
 }
 
-func (bridgeClientConfig) Prepare(p *launch.Plan) error {
-	context := filepath.Join(p.Directory, "gitbridge")
-	if err := bridge.WriteBuildContext(context); err != nil {
+func (c bridgeClientConfig) Prepare(p *launch.Plan) error {
+	context := filepath.Join(p.Directory, "bridge-client")
+	if err := c.WriteBuildContext(context, p.Root); err != nil {
 		return err
 	}
 	p.Environment["KPLR_BRIDGE_CLIENT_CONTEXT"] = context
