@@ -85,7 +85,7 @@ var componentTypes = map[string]componentType{
 	"runtime/colima-compose":  runtimeType(colima.New),
 	"mount/host-skills":       componentConfig(configureSkills),
 	"bridge/chrome":           componentConfig(configureChrome),
-	"bridge/brave-search":     bridgeType(configureBrave, launch.BridgeWorker{Worker: "brave-search-serve", TokenEnv: "KPLR_BRAVE_TOKEN", EndpointEnv: "KPLR_BRAVE_URL", Prefix: "http://", Suffix: ""}, serveBrave),
+	"bridge/brave-search":     bridgeType(configureBraveSearch, launch.BridgeWorker{Worker: "brave-search-serve", TokenEnv: "KPLR_BRAVE_SEARCH_TOKEN", EndpointEnv: "KPLR_BRAVE_SEARCH_URL", Prefix: "http://", Suffix: ""}, serveBraveSearch),
 	"build/codex-version":     componentConfig(configureCodexVersion),
 	"build/bridge-client":     componentConfig(configureBridgeClient),
 	"bridge/git": bridgeType(configureGit, launch.BridgeWorker{Worker: "bridge-serve", TokenEnv: "KPLR_GIT_BRIDGE_TOKEN", EndpointEnv: "KPLR_GIT_BRIDGE", Prefix: "", Suffix: ""}, func() error {

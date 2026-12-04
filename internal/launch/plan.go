@@ -24,7 +24,8 @@ type BridgeWorker struct {
 }
 
 type HostEndpoint struct {
-	Address, Port string
+	Address, Port               string
+	Environment, Prefix, Suffix string
 }
 
 func FileStatus(root, file string) string {

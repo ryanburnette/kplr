@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -14,9 +15,9 @@ import (
 
 func Run(args []string) error {
 	address, token := os.Getenv("KPLR_BASECAMP_URL"), os.Getenv("KPLR_BASECAMP_TOKEN")
-	upstream, err := url.Parse(address)
-	if err != nil || upstream.Scheme != "http" || upstream.Hostname() != "192.168.5.2" || upstream.Port() == "" || len(token) != 64 {
-		return errors.New("Basecamp bridge is unavailable; start it with kplr run")
+	upstream, err := bridgeURL(address, token)
+	if err != nil {
+		return err
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -31,7 +32,11 @@ func Run(args []string) error {
 	defer server.Close()
 	go server.Serve(listener)
 
-	cmd := exec.Command("/usr/local/libexec/basecamp", args...)
+	executable := os.Getenv("KPLR_BASECAMP_EXECUTABLE")
+	if executable == "" {
+		executable = "/usr/local/libexec/basecamp"
+	}
+	cmd := exec.Command(executable, args...)
 	cmd.Env = append(os.Environ(),
 		"BASECAMP_BASE_URL=http://"+listener.Addr().String(),
 		"BASECAMP_TOKEN=bc_at_"+token,
@@ -39,4 +44,18 @@ func Run(args []string) error {
 	)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
+}
+
+func bridgeURL(address, token string) (*url.URL, error) {
+	unavailable := errors.New("Basecamp bridge is unavailable; start it with kplr run")
+	upstream, err := url.Parse(address)
+	if err != nil || upstream.Scheme != "http" || upstream.Port() == "" || len(token) != 64 ||
+		upstream.User != nil || upstream.Path != "" || upstream.RawQuery != "" || upstream.ForceQuery || upstream.Fragment != "" {
+		return nil, unavailable
+	}
+	ip, err := netip.ParseAddr(upstream.Hostname())
+	if err != nil || !ip.Is4() || !ip.IsPrivate() {
+		return nil, unavailable
+	}
+	return upstream, nil
 }

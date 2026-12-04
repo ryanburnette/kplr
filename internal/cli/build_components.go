@@ -41,6 +41,6 @@ func (bridgeClientConfig) Prepare(p *launch.Plan) error {
 	if err := bridge.WriteBuildContext(context); err != nil {
 		return err
 	}
-	p.Environment["KPLR_GIT_BRIDGE_CONTEXT"] = context
+	p.Environment["KPLR_BRIDGE_CLIENT_CONTEXT"] = context
 	return nil
 }

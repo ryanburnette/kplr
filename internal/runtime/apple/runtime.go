@@ -151,7 +151,7 @@ func (c Config) build(ctx context.Context, cli string, p *launch.Plan) error {
 		if info.IsDir() {
 			err = os.CopyFS(target, os.DirFS(source))
 		} else if info.Mode().IsRegular() {
-			err = copyAppleFile(target, source)
+			err = copyAppleFile(target, source, info.Mode().Perm())
 		} else {
 			return fmt.Errorf("build input %q must be a file or directory", file)
 		}
@@ -193,13 +193,13 @@ func (c Config) build(ctx context.Context, cli string, p *launch.Plan) error {
 	return nil
 }
 
-func copyAppleFile(target, source string) (err error) {
+func copyAppleFile(target, source string, mode os.FileMode) (err error) {
 	input, err := os.Open(source)
 	if err != nil {
 		return err
 	}
 	defer input.Close()
-	output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if err != nil {
 		return err
 	}
@@ -215,6 +215,7 @@ func (c Config) Launch(p *launch.Plan, args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	launch.AddLegacyEnvironment(p.Environment)
 	if len(args) > 0 && args[0] == "--build" {
 		if err := c.build(ctx, cli, p); err != nil {
 			return err
@@ -283,11 +284,12 @@ func (c Config) runContainer(ctx context.Context, cli string, p *launch.Plan, co
 		guestEnv[worker.EndpointEnv] = worker.Prefix + net.JoinHostPort(gateway, relay.port) + worker.Suffix
 		guestEnv[worker.TokenEnv] = p.Environment[worker.TokenEnv]
 	}
-	if chrome := p.Environment["BU_CDP_WS"]; chrome != "" && len(p.HostEndpoints) == 1 {
-		endpoint := p.HostEndpoints[0]
+	for _, endpoint := range p.HostEndpoints {
 		relays = append(relays, appleRelay{host: endpoint.Address, port: endpoint.Port})
-		guestEnv["BU_CDP_WS"] = strings.Replace(chrome, net.JoinHostPort(endpoint.Address, endpoint.Port), net.JoinHostPort(gateway, endpoint.Port), 1)
+		guestEnv[endpoint.Environment] = endpoint.Prefix + net.JoinHostPort(gateway, endpoint.Port) + endpoint.Suffix
 	}
+
+	launch.AddLegacyEnvironment(guestEnv)
 
 	bootstrap := filepath.Join(p.Directory, "bootstrap")
 	if err := os.Mkdir(bootstrap, 0700); err != nil {

@@ -125,11 +125,26 @@ func (basecampConfig) Prepare(*launch.Plan) error {
 }
 
 type chromeConfig struct {
-	Name  string `json:"name,omitempty"`
-	Scope string `json:"scope,omitempty"`
+	Name        string `json:"name,omitempty"`
+	Scope       string `json:"scope,omitempty"`
+	EndpointEnv string `json:"endpoint_env,omitempty"`
+	HostAddress string `json:"host_address,omitempty"`
 }
 
 func configureChrome(c chromeConfig) (component, error) {
+	if c.EndpointEnv == "" {
+		c.EndpointEnv = "BU_CDP_WS"
+	}
+	if !regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`).MatchString(c.EndpointEnv) {
+		return nil, errors.New("Chrome endpoint_env must be an environment variable name")
+	}
+	if c.HostAddress != "" {
+		ip, err := netip.ParseAddr(c.HostAddress)
+		if err != nil || !ip.Is4() {
+			return nil, errors.New("Chrome host_address must be an IPv4 address")
+		}
+	}
+
 	if c.Name == "" {
 		c.Name = "Chrome"
 	}
@@ -141,7 +156,8 @@ func configureChrome(c chromeConfig) (component, error) {
 func (c chromeConfig) Inspect(w *terminal.Table, _ string) {
 	w.AddRow("Bridge", "declared", fmt.Sprintf("%q — %q", c.Name, c.Scope))
 }
-func (chromeConfig) Prepare(p *launch.Plan) error {
+func (c chromeConfig) Prepare(p *launch.Plan) error {
+	p.ClearBridgeEnv = append(p.ClearBridgeEnv, c.EndpointEnv)
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("locate Chrome profile: %w", err)
@@ -167,7 +183,10 @@ func (chromeConfig) Prepare(p *launch.Plan) error {
 			continue
 		}
 		_ = conn.Close()
-		address := os.Getenv("BROWSER_USE_CHROME_HOST")
+		address := c.HostAddress
+		if address == "" {
+			address = os.Getenv("BROWSER_USE_CHROME_HOST")
+		}
 		if address == "" {
 			address = "192.168.5.2"
 		}
@@ -178,9 +197,12 @@ func (chromeConfig) Prepare(p *launch.Plan) error {
 		if err != nil || !ip.Is4() {
 			return errors.New("BROWSER_USE_CHROME_HOST must be an IPv4 address")
 		}
-		endpoint := launch.HostEndpoint{Address: ip.String(), Port: strconv.FormatUint(port, 10)}
+		endpoint := launch.HostEndpoint{
+			Address: ip.String(), Port: strconv.FormatUint(port, 10),
+			Environment: c.EndpointEnv, Prefix: "ws://", Suffix: lines[1],
+		}
+
 		p.HostEndpoints = append(p.HostEndpoints, endpoint)
-		p.Environment["BU_CDP_WS"] = "ws://" + net.JoinHostPort(endpoint.Address, endpoint.Port) + lines[1]
 		break
 	}
 	return nil

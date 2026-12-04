@@ -1,4 +1,4 @@
-package brave
+package bravesearch
 
 import (
 	"context"

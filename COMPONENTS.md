@@ -45,5 +45,5 @@ Both the built-in Codex component and the project launcher component implement t
 - Define typed capabilities for other launch contributions and explicit recipe references where there is a choice of providers. Start with inference routes, so an agent can select an endpoint without knowing which bridge produced it.
 - Define the sandbox contract before allowing a project-supplied runtime to launch workloads. Inspection should identify the enforcement implementation and distinguish declared access from observed access.
 - Use a versioned executable protocol when a role needs project code to run on the host. Keep inspection declarative. Treat a host executable as trusted project code and specify its inputs, outputs, operating scope, and cleanup.
-- Use tests to prove substitution for each capability. Use built-ins when they meet the project’s requirements.
+- Use tests to prove substitution for each capability. Use built-in components when they meet the project’s requirements.
 - Preserve older recipes while changing composition. Exercise recipe parsing, inspection, skill selection, and an actual project build and launch for integration changes.

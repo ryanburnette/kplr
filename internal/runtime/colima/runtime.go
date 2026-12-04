@@ -105,6 +105,7 @@ func (c Config) Prepare(p *launch.Plan) error {
 }
 
 func (c Config) Launch(p *launch.Plan, args []string) error {
+	launch.AddLegacyEnvironment(p.Environment)
 	files, err := skillComposeFiles(p.Root, p.Directory, c.DockerFiles, p.Skills)
 	if err != nil {
 		return err

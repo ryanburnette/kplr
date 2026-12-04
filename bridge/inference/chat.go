@@ -6,26 +6,23 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
+	"github.com/ryanburnette/kplr/bridge/hostsecret"
 	"github.com/ryanburnette/kplr/bridge/httpbridge"
 )
 
 // ChatRoute forwards one model on an OpenAI-compatible chat completions API.
 type ChatRoute struct {
-	Endpoint string `json:"endpoint"`
-	Model    string `json:"model"`
-	Secret   string `json:"secret"`
+	Endpoint     string `json:"endpoint"`
+	Model        string `json:"model"`
+	Secret       string `json:"secret"`
+	SecretHelper string `json:"secret_helper,omitempty"`
 }
 
 var secretName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
@@ -56,20 +53,8 @@ func (c ChatRoute) Serve(capability string) error {
 	if len(capability) != 64 {
 		return errors.New("chat inference requires a launch capability")
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("locate host secret helper: %w", err)
-	}
-	helper := filepath.Join(home, "bin", "secret")
 	load := func(ctx context.Context) (string, error) {
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		output, err := exec.CommandContext(ctx, helper, c.Secret).Output()
-		token := strings.TrimSpace(string(output))
-		if err != nil || token == "" || strings.ContainsAny(token, " \t\r\n") {
-			return "", errors.New("host inference secret unavailable")
-		}
-		return token, nil
+		return hostsecret.Read(ctx, c.SecretHelper, c.Secret)
 	}
 	return httpbridge.Serve(newChatHandler(c.Model, capability, upstream, load))
 }

@@ -1,4 +1,4 @@
-package brave
+package bravesearch
 
 import (
 	"context"
@@ -9,36 +9,24 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/ryanburnette/kplr/bridge/hostsecret"
 	"github.com/ryanburnette/kplr/bridge/httpbridge"
 )
 
 const searchPath = "/res/v1/web/search"
 
 func ServeFromEnvironment() error {
-	capability := os.Getenv("KPLR_BRAVE_TOKEN")
+	capability := os.Getenv("KPLR_BRAVE_SEARCH_TOKEN")
 	if len(capability) != 64 {
 		return errors.New("Brave Search requires a launch capability")
 	}
-	name := os.Getenv("KPLR_BRAVE_SECRET")
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("locate Brave secret helper: %w", err)
-	}
-	helper := filepath.Join(home, "bin", "secret")
+	name := os.Getenv("KPLR_BRAVE_SEARCH_SECRET")
+	helper := os.Getenv("KPLR_BRAVE_SEARCH_SECRET_HELPER")
 	load := func(ctx context.Context) (string, error) {
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		output, err := exec.CommandContext(ctx, helper, name).Output()
-		key := strings.TrimSpace(string(output))
-		if err != nil || key == "" || strings.ContainsAny(key, " \t\r\n") {
-			return "", errors.New("host Brave API key unavailable")
-		}
-		return key, nil
+		return hostsecret.Read(ctx, helper, name)
 	}
 	upstream := url.URL{Scheme: "https", Host: "api.search.brave.com", Path: searchPath}
 	return httpbridge.Serve(searchHandler(capability, upstream, load))
