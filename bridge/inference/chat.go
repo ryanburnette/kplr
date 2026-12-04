@@ -23,16 +23,20 @@ type ChatRoute struct {
 	Model        string `json:"model"`
 	Secret       string `json:"secret"`
 	SecretHelper string `json:"secret_helper,omitempty"`
+	AllowHTTP    bool   `json:"allow_http,omitempty"`
 }
 
 var secretName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
 func (c ChatRoute) endpoint() (*url.URL, error) {
 	u, err := url.Parse(c.Endpoint)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+	if err != nil || u.Hostname() == "" || u.User != nil ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" ||
 		!strings.HasSuffix(u.Path, "/chat/completions") {
-		return nil, errors.New("chat inference requires a fixed HTTPS chat completions endpoint")
+		return nil, errors.New("chat inference requires a fixed chat completions endpoint")
+	}
+	if u.Scheme != "https" && !(c.AllowHTTP && u.Scheme == "http") {
+		return nil, errors.New("chat inference requires HTTPS or explicit allow_http for HTTP")
 	}
 	if strings.TrimSpace(c.Model) == "" || !secretName.MatchString(c.Secret) {
 		return nil, errors.New("chat inference requires a model and a host secret name")
@@ -73,6 +77,11 @@ func newChatHandler(model, capability string, upstream *url.URL, load func(conte
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			http.Error(w, "cannot reach chat inference upstream", http.StatusBadGateway)
 		},
+	}
+	if upstream.Scheme == "http" {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.Proxy = nil
+		proxy.Transport = transport
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+capability)) != 1 {

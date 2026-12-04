@@ -39,6 +39,8 @@ The kplr core reads the recipe, validates the composition, and coordinates prepa
 
 A component can provide more than one role. Separate implementations when there is an independent choice worth making. Both runtimes apply their own sandbox policy through the same runtime interface.
 
+The Chat Completions bridge uses HTTPS by default. Set `allow_http: true` only for a fixed HTTP endpoint on a trusted network. For HTTP, kplr connects directly from the host without an HTTP proxy. The upstream bearer token travels over that connection.
+
 ## Current code map
 
 - The executable entry point is `cmd/kplr`. Recipe loading, component registration, compatibility, and CLI orchestration are in `internal/cli`.

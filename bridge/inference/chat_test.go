@@ -10,6 +10,25 @@ import (
 	"testing"
 )
 
+func TestChatRouteHTTPRequiresOptIn(t *testing.T) {
+	route := ChatRoute{
+		Endpoint: "http://example.test:8000/v1/chat/completions",
+		Model:    "model",
+		Secret:   "model-key",
+	}
+	if err := route.Validate(); err == nil {
+		t.Fatal("HTTP endpoint accepted without opt-in")
+	}
+	route.AllowHTTP = true
+	if err := route.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	route.Endpoint += "?redirect=elsewhere"
+	if err := route.Validate(); err == nil {
+		t.Fatal("opt-in accepted an endpoint with a query")
+	}
+}
+
 func TestChatRouteForwardsOnlyConfiguredModel(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/custom/chat/completions" || r.Header.Get("Authorization") != "Bearer host-only" {
