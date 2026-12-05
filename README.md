@@ -5,6 +5,9 @@ the runtime, agent launcher, inference route, and resources the agent can
 use. Host bridges give the sandbox access to specific services using the
 host's existing credentials.
 
+See the [glossary](COMPONENTS.md#glossary) for the terms used in recipes,
+`kplr inspect`, and the component contracts.
+
 ## Use kplr
 
 Build and install the CLI with `go install ./cmd/kplr`. From a project

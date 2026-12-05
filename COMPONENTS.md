@@ -1,8 +1,32 @@
 # Component contracts
 
-A recipe names component instances and selects their implementations. A component type owns its configuration schema. The kplr core reads the recipe, validates the composition, and coordinates preparation, launch, and cleanup. Built-in implementations form a standard library. Project implementations should be able to satisfy the same contracts at the boundaries the core exposes.
+## Glossary
+
+| Term | Meaning in kplr |
+| --- | --- |
+| Recipe | A project's selection of components and their settings. Each recipe selects one runtime. |
+| Manifest | The file that records the recipe at `.kplr/config.json`. |
+| Component | A configured instance in the recipe. In the README example, `sandbox` is its recipe-local name, `runtime/apple-container` is its type, and `config` holds the settings defined by that type. |
+| Role | A job a component performs. One component can fill multiple roles. |
+| Runtime | The implementation that consumes launch inputs and manages the workload's lifecycle. Apple Container and Colima Compose also enforce the sandbox. |
+| Sandbox | The enforced boundary around the workload. It governs access to files, processes, networks, and host services. |
+| Workload | The process that runs inside the sandbox. It can be the configured agent or a command supplied to `kplr run`. |
+| Agent adapter | A component that supplies a launcher for an agent. Built-in adapters include Codex and OpenCode. |
+| Launcher | The executable entry point that starts the agent inside the sandbox. A project can supply its own with `agent/launcher`. |
+| Inference route | The model, API protocol, and destination used for model requests. An inference bridge can supply the route. Codex can also use its native provider configuration. |
+| Surface | Access granted to the workload. Describe the resource, destination, and operation where they matter. A read/write mount at `/workspace` and access to specific Git operations on a named repository are both surfaces. |
+| Bridge | A host-backed mechanism that performs a scoped operation for the workload. A Git bridge can expose repository operations to the guest while keeping reusable credentials on the host. |
+| Guest bridge client | A command inside the sandbox that calls a bridge. The recipe configures guest commands and host-side service access separately. |
+| Resource provider | A component that contributes files, mounts, or build inputs. Examples include `mount/host-skills` and `build/bridge-client`. |
+| Launch plan | The in-memory handoff from component preparation to the runtime. It carries launch inputs such as environment variables, skill selections, and bridge definitions. |
+
+A surface describes what the workload can access. A bridge provides a host-backed operation through which the workload can exercise that access. A mount grants file access directly. An inference bridge fills two roles by providing a host-backed operation and selecting the inference route.
+
+`kplr inspect` reports declared access and available host inputs. When interpreting its output, distinguish recipe declarations from observations and unsupported access. `kplr run` prepares the selected components and hands the launch plan to the runtime.
 
 ## Roles
+
+The kplr core reads the recipe, validates the composition, and coordinates preparation, launch, and cleanup. Built-in implementations form a standard library. Project implementations should be able to satisfy the same contracts at the boundaries the core exposes.
 
 | Role | Owns | Current implementation |
 | --- | --- | --- |
@@ -10,7 +34,7 @@ A recipe names component instances and selects their implementations. A componen
 | Runtime | Start and stop the workload and consume its launch inputs. | `runtime/apple-container` and `runtime/colima-compose` each implement both roles. |
 | Agent adapter | Turn an agent selection and policy into a launchable entry point. | `agent/codex`, `agent/opencode`, and `agent/launcher` provide launcher artifacts. |
 | Inference route | Select the model, API protocol, and destination a client uses. | The Codex Responses bridge and Chat Completions bridge currently provide both an inference route and a host bridge. Codex can also use its native provider configuration. |
-| Bridge | Scope a workload's access to an operation backed by the host. | Git, Basecamp, Brave Search, Chrome debugging, and the two inference bridges. |
+| Bridge | Scope a workload's access to an operation backed by the host. | Git, Basecamp, Brave Search, Google Workspace, Chrome debugging, and the two inference bridges. |
 | Resource provider | Contribute files, mounts, or build inputs. | Host skill mounts, the bundled bridge client, and the host Codex version input. |
 
 A component can provide more than one role. Separate implementations when there is an independent choice worth making. Both runtimes apply their own sandbox policy through the same runtime interface.
