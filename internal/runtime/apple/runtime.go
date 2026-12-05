@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -242,8 +243,16 @@ func (c Config) Launch(p *launch.Plan, args []string) error {
 	return c.runContainer(ctx, cli, p, args, mountArgs)
 }
 
+var instanceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$`)
+
 func (c Config) runContainer(ctx context.Context, cli string, p *launch.Plan, command, mountArgs []string) error {
 	name := filepath.Base(p.Directory)
+	if instance := os.Getenv("KPLR_APPLE_INSTANCE"); instance != "" {
+		if !instanceName.MatchString(instance) {
+			return errors.New("KPLR_APPLE_INSTANCE must be a valid container and network name")
+		}
+		name = instance
+	}
 	cleanup := func(args ...string) {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
