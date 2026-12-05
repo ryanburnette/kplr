@@ -17,7 +17,7 @@ import (
 const clientModulePath = "github.com/ryanburnette/kplr"
 const clientModule = "module " + clientModulePath + "\n\ngo 1.27.1\n"
 
-//go:embed git/*.go basecamp/client/*.go client/*.go
+//go:embed git/*.go basecamp/client/*.go gws/client/*.go client/*.go
 var clientSources embed.FS
 
 type ClientConfig struct {
@@ -33,6 +33,7 @@ type clientPackage struct {
 var builtInClients = map[string]clientPackage{
 	"git":      {path: "bridge/git", entry: "Run"},
 	"basecamp": {path: "bridge/basecamp/client", entry: "RunCommand"},
+	"gws":      {path: "bridge/gws/client", entry: "Run"},
 }
 
 var clientName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)

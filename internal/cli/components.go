@@ -101,6 +101,7 @@ var componentTypes = map[string]componentType{
 		}
 		return route.Serve(os.Getenv("KPLR_CHAT_TOKEN"))
 	}),
+	"bridge/gws": bridgeType(configureGWS, launch.BridgeWorker{Worker: "gws-serve", TokenEnv: "KPLR_GWS_TOKEN", EndpointEnv: "KPLR_GWS_URL", Prefix: "http://"}, serveGWS),
 	"bridge/basecamp": bridgeType(configureBasecamp, launch.BridgeWorker{Worker: "basecamp-serve", TokenEnv: "KPLR_BASECAMP_TOKEN", EndpointEnv: "KPLR_BASECAMP_URL", Prefix: "http://", Suffix: ""}, func() error {
 		return basecampbridge.Serve(os.Getenv("KPLR_BASECAMP_TOKEN"))
 	}),
