@@ -44,6 +44,7 @@ manifests load through a compatibility reader.
       "config": {
         "image": "kplr-example:local",
         "dockerfile": "Dockerfile",
+        "build_files": [".kplr/gitconfig.sandbox", ".kplr/zshrc.sandbox"],
         "command": ["/bin/sh"],
         "mounts": [
           {"source": ".", "target": "/workspace", "access": "rw"}
@@ -63,6 +64,38 @@ manifests load through a compatibility reader.
 Keep the Dockerfile, launch configuration, agent configuration, and
 service settings with the project. Use read-only mounts for recipe files.
 Grant only the mount access and host operations the workload needs.
+
+### Git and Zsh configuration
+
+For new projects, put sandbox Git and Zsh configuration in
+`.kplr/gitconfig.sandbox` and `.kplr/zshrc.sandbox`. The Apple Container
+runtime stages each path listed in `build_files` at the same relative path
+in the build context. Existing projects can keep their declared paths as
+long as the Dockerfile uses the same paths.
+
+For the manifest above, add the two files and use this Dockerfile.
+
+```dockerfile
+FROM debian:trixie-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git nftables util-linux zsh \
+    && rm -rf /var/lib/apt/lists/*
+COPY .kplr/gitconfig.sandbox /etc/gitconfig.sandbox
+COPY .kplr/zshrc.sandbox /home/sandbox/.zshrc
+ENV GIT_CONFIG_GLOBAL=/etc/gitconfig.sandbox
+ENV ZDOTDIR=/home/sandbox
+```
+
+If you also build from the project root with a Docker context allowlist,
+include the directory and both files in `.dockerignore`.
+
+```dockerignore
+*
+!Dockerfile
+!.kplr/
+!.kplr/gitconfig.sandbox
+!.kplr/zshrc.sandbox
+```
 
 ### Runtime configuration
 
