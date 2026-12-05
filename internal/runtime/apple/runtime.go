@@ -215,6 +215,20 @@ func (c Config) Launch(p *launch.Plan, args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if output, err := exec.CommandContext(ctx, cli, "system", "status").CombinedOutput(); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		detail := strings.TrimSpace(string(output))
+		if strings.Contains(detail, "apiserver is not running") {
+			return errors.New("Apple Container service is stopped. Run `container system start`, then retry")
+		}
+		return fmt.Errorf("check Apple Container service with `container system status`: %w: %s", err, detail)
+	}
+	mountArgs, err := c.mountArgs(ctx, cli, p)
+	if err != nil {
+		return err
+	}
 	launch.AddLegacyEnvironment(p.Environment)
 	if len(args) > 0 && args[0] == "--build" {
 		if err := c.build(ctx, cli, p); err != nil {
@@ -225,10 +239,10 @@ func (c Config) Launch(p *launch.Plan, args []string) error {
 	if len(args) == 0 {
 		args = c.Command
 	}
-	return c.runContainer(ctx, cli, p, args)
+	return c.runContainer(ctx, cli, p, args, mountArgs)
 }
 
-func (c Config) runContainer(ctx context.Context, cli string, p *launch.Plan, command []string) error {
+func (c Config) runContainer(ctx context.Context, cli string, p *launch.Plan, command, mountArgs []string) error {
 	name := filepath.Base(p.Directory)
 	cleanup := func(args ...string) {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -257,10 +271,6 @@ func (c Config) runContainer(ctx context.Context, cli string, p *launch.Plan, co
 		return errors.New("Apple Container did not report a private IPv4 gateway")
 	}
 
-	mountArgs, err := c.mountArgs(ctx, cli, p)
-	if err != nil {
-		return err
-	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	guestEnv := maps.Clone(c.Environment)
@@ -366,8 +376,11 @@ func (c Config) mountArgs(ctx context.Context, cli string, p *launch.Plan) ([]st
 		}
 		for _, skill := range p.Skills {
 			source, err := skills.Source(catalog, skill.Name)
+			if errors.Is(err, os.ErrNotExist) {
+				return nil, fmt.Errorf("required host skill %q is missing. Install it at %q, then retry", skill.Name, filepath.Join(catalog, skill.Name))
+			}
 			if err != nil {
-				return nil, fmt.Errorf("locate skill %q: %w", skill.Name, err)
+				return nil, fmt.Errorf("load required host skill %q: %w", skill.Name, err)
 			}
 			access := "rw"
 			if skill.ReadOnly() {
@@ -403,8 +416,14 @@ func (c Config) mountArgs(ctx context.Context, cli string, p *launch.Plan) ([]st
 				source = filepath.Join(p.Root, source)
 			}
 			info, err := os.Stat(source)
-			if err != nil || !info.IsDir() {
-				return nil, fmt.Errorf("mount %q requires an existing source directory", target)
+			if errors.Is(err, os.ErrNotExist) {
+				return nil, fmt.Errorf("host directory %q is missing for mount %q. Create it or update the recipe, then retry", source, target)
+			}
+			if err != nil {
+				return nil, fmt.Errorf("check host directory %q for mount %q: %w", source, target, err)
+			}
+			if !info.IsDir() {
+				return nil, fmt.Errorf("mount %q requires a host directory, but %q is not a directory", target, source)
 			}
 		}
 		if strings.ContainsAny(source, ",\n\r") {
