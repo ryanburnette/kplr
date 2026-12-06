@@ -58,10 +58,18 @@ func validMethod(method string) bool {
 	return !slices.Contains([]string{"auth", "config", "mcp", "schema", "help", "generate-skills", "workflow", "wf", "completion", "completions"}, service)
 }
 
+const downloadScript = `set -eu
+umask 077
+g_dir=$(mktemp -d "$HOME/.kplr-gws.XXXXXXXX")
+trap 'rm -rf "$g_dir"' EXIT
+/usr/local/bin/gws "$@" --output "$g_dir/download" >&2
+cat "$g_dir/download"`
+
 type Request struct {
-	Method string                     `json:"method"`
-	Params map[string]json.RawMessage `json:"params"`
-	Body   map[string]json.RawMessage `json:"body,omitempty"`
+	Method   string                     `json:"method"`
+	Params   map[string]json.RawMessage `json:"params"`
+	Body     map[string]json.RawMessage `json:"body,omitempty"`
+	Download bool                       `json:"download,omitempty"`
 }
 
 func (c Config) arguments(req Request) ([]string, error) {
@@ -70,8 +78,8 @@ func (c Config) arguments(req Request) ([]string, error) {
 	}
 	args := append([]string{"exec", c.Container, "/usr/local/bin/gws"}, strings.Fields(req.Method)...)
 	if allowed, legacy := gmailReads[req.Method]; legacy && !c.allowAll() {
-		if req.Body != nil {
-			return nil, errors.New("GWS Gmail reads do not accept a request body")
+		if req.Body != nil || req.Download {
+			return nil, errors.New("GWS Gmail reads do not accept a request body or download option")
 		}
 		params, err := gmailReadParams(req.Params, allowed)
 		if err != nil {
@@ -92,6 +100,9 @@ func (c Config) arguments(req Request) ([]string, error) {
 			return nil, err
 		}
 		args = append(args, "--json", string(body))
+	}
+	if req.Download {
+		args = append([]string{"exec", c.Container, "/bin/sh", "-c", downloadScript, "gws-download"}, args[3:]...)
 	}
 	return args, nil
 }

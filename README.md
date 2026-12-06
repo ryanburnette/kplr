@@ -127,7 +127,8 @@ include the directory and both files in `.dockerignore`.
   paths such as `calendar events list`, or use `["*"]` for all Workspace
   API methods available to the managed Google account. The guest client
   forwards JSON query parameters and request bodies using `--params` and
-  `--json`. Authentication and manager-container file options stay on the host.
+  `--json`. Use `--output FILE` to save a download in the guest. Authentication
+  and manager-container paths stay on the host.
 - Use `kplr skills` to inspect the host catalog. Use
   `kplr skills add <name>` and `kplr skills remove <name>` to edit the
   recipe. Skills mount read-only by default.
