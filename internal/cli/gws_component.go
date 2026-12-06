@@ -21,7 +21,11 @@ func configureGWS(c gwsConfig) (component, error) {
 }
 
 func (c gwsConfig) Inspect(w *terminal.Table, _ string) {
-	w.AddRow("GWS bridge", "configured", fmt.Sprintf("%q: %s", c.Container, strings.Join(c.Allow, ", ")))
+	methods := strings.Join(c.Allow, ", ")
+	if methods == "*" {
+		methods = "all Workspace API methods"
+	}
+	w.AddRow("GWS bridge", "configured", fmt.Sprintf("%q: %s", c.Container, methods))
 }
 
 func (c gwsConfig) Prepare(p *launch.Plan) error {

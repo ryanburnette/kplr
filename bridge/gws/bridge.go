@@ -22,8 +22,9 @@ type Config struct {
 }
 
 var containerName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+var apiMethod = regexp.MustCompile(`^[a-z][a-z0-9-]*( [a-zA-Z][a-zA-Z0-9-]*){2,}$`)
 var resourceID = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
-var methods = map[string][]string{
+var gmailReads = map[string][]string{
 	"gmail users messages list": {"q", "maxResults", "pageToken", "labelIds", "includeSpamTrash", "fields"},
 	"gmail users messages get":  {"id", "format", "metadataHeaders", "fields"},
 	"gmail users threads list":  {"q", "maxResults", "pageToken", "labelIds", "includeSpamTrash", "fields"},
@@ -34,24 +35,69 @@ func (c Config) Validate() error {
 	if !containerName.MatchString(c.Container) || len(c.Allow) == 0 {
 		return errors.New("GWS bridge requires a container name and allowed methods")
 	}
+	if c.allowAll() {
+		return nil
+	}
 	for _, method := range c.Allow {
-		if _, ok := methods[method]; !ok {
-			return errors.New("GWS bridge supports Gmail message and thread list and get")
+		if !validMethod(method) {
+			return errors.New("GWS allow requires API method paths or a single *")
 		}
 	}
 	return nil
 }
 
+func (c Config) allowAll() bool {
+	return len(c.Allow) == 1 && c.Allow[0] == "*"
+}
+
+func validMethod(method string) bool {
+	if !apiMethod.MatchString(method) {
+		return false
+	}
+	service, _, _ := strings.Cut(method, " ")
+	return !slices.Contains([]string{"auth", "config", "mcp", "schema", "help", "generate-skills", "workflow", "wf", "completion", "completions"}, service)
+}
+
 type Request struct {
 	Method string                     `json:"method"`
 	Params map[string]json.RawMessage `json:"params"`
+	Body   map[string]json.RawMessage `json:"body,omitempty"`
 }
 
 func (c Config) arguments(req Request) ([]string, error) {
-	if !slices.Contains(c.Allow, req.Method) {
+	if !validMethod(req.Method) || (!c.allowAll() && !slices.Contains(c.Allow, req.Method)) {
 		return nil, errors.New("GWS method is not allowed")
 	}
-	for key, value := range req.Params {
+	args := append([]string{"exec", c.Container, "/usr/local/bin/gws"}, strings.Fields(req.Method)...)
+	if allowed, legacy := gmailReads[req.Method]; legacy && !c.allowAll() {
+		if req.Body != nil {
+			return nil, errors.New("GWS Gmail reads do not accept a request body")
+		}
+		params, err := gmailReadParams(req.Params, allowed)
+		if err != nil {
+			return nil, err
+		}
+		req.Params = params
+	}
+	if req.Params != nil {
+		params, err := json.Marshal(req.Params)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--params", string(params))
+	}
+	if req.Body != nil {
+		body, err := json.Marshal(req.Body)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--json", string(body))
+	}
+	return args, nil
+}
+
+func gmailReadParams(params map[string]json.RawMessage, allowed []string) (map[string]json.RawMessage, error) {
+	for key, value := range params {
 		if key == "userId" && string(value) == `"me"` {
 			continue
 		}
@@ -61,20 +107,15 @@ func (c Config) arguments(req Request) ([]string, error) {
 				return nil, errors.New("Invalid Gmail resource ID")
 			}
 		}
-		if !slices.Contains(methods[req.Method], key) {
+		if !slices.Contains(allowed, key) {
 			return nil, errors.New("GWS parameter is not allowed")
 		}
 	}
-	if req.Params == nil {
-		req.Params = make(map[string]json.RawMessage)
+	if params == nil {
+		params = make(map[string]json.RawMessage)
 	}
-	req.Params["userId"] = json.RawMessage(`"me"`)
-	params, err := json.Marshal(req.Params)
-	if err != nil {
-		return nil, err
-	}
-	args := append([]string{"exec", c.Container, "/usr/local/bin/gws"}, strings.Fields(req.Method)...)
-	return append(args, "--params", string(params)), nil
+	params["userId"] = json.RawMessage(`"me"`)
+	return params, nil
 }
 
 func (c Config) Serve(token string) error {
@@ -116,7 +157,7 @@ func (c Config) Serve(token string) error {
 			http.Error(w, "GWS command failed. Check the CLI and credential status in the Workspace container.", http.StatusBadGateway)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Type", http.DetectContentType(output))
 		_, _ = w.Write(output)
 	}))
 }

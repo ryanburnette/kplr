@@ -15,14 +15,32 @@ import (
 )
 
 func Run(_ string, args []string) error {
-	if len(args) != 4 && (len(args) != 6 || args[4] != "--params") {
-		return errors.New("usage: gws gmail users messages|threads list|get [--params JSON]")
+	var params, requestBody map[string]json.RawMessage
+	var method []string
+	for len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		method = append(method, args[0])
+		args = args[1:]
 	}
-	var params map[string]json.RawMessage
-	if len(args) == 6 {
-		if err := json.Unmarshal([]byte(args[5]), &params); err != nil {
-			return errors.New("GWS --params requires a JSON object")
+	if len(method) < 3 {
+		return errors.New("usage: gws SERVICE RESOURCE [SUBRESOURCE] METHOD [--params JSON] [--json JSON]")
+	}
+	for len(args) > 0 {
+		if len(args) < 2 {
+			return fmt.Errorf("missing value for GWS option %q", args[0])
 		}
+		var target *map[string]json.RawMessage
+		switch args[0] {
+		case "--params":
+			target = &params
+		case "--json":
+			target = &requestBody
+		default:
+			return fmt.Errorf("unsupported GWS bridge option %q", args[0])
+		}
+		if *target != nil || json.Unmarshal([]byte(args[1]), target) != nil || *target == nil {
+			return fmt.Errorf("GWS %s requires one JSON object", args[0])
+		}
+		args = args[2:]
 	}
 	endpoint, err := url.Parse(os.Getenv("KPLR_GWS_URL"))
 	token := os.Getenv("KPLR_GWS_TOKEN")
@@ -36,7 +54,8 @@ func Run(_ string, args []string) error {
 	body, err := json.Marshal(struct {
 		Method string                     `json:"method"`
 		Params map[string]json.RawMessage `json:"params"`
-	}{strings.Join(args[:4], " "), params})
+		Body   map[string]json.RawMessage `json:"body,omitempty"`
+	}{strings.Join(method, " "), params, requestBody})
 	if err != nil {
 		return err
 	}
