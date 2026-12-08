@@ -8,12 +8,14 @@ import (
 )
 
 const (
-	Fetch   = "fetch"
-	Push    = "push"
-	PRRead  = "pr_read"
-	PRWrite = "pr_write"
-	PRMerge = "pr_merge"
-	RepoAPI = "repo_api"
+	Fetch      = "fetch"
+	Push       = "push"
+	PRRead     = "pr_read"
+	PRWrite    = "pr_write"
+	PRMerge    = "pr_merge"
+	RepoAPI    = "repo_api"
+	IssueRead  = "issue_read"
+	IssueWrite = "issue_write"
 )
 
 var hostname = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*[a-z0-9]$`)
@@ -58,7 +60,7 @@ func ValidateRepositories(repositories []Repository) error {
 		}
 		for _, operation := range repository.Allow {
 			switch operation {
-			case Fetch, Push, PRRead, PRWrite, PRMerge, RepoAPI:
+			case Fetch, Push, PRRead, PRWrite, PRMerge, RepoAPI, IssueRead, IssueWrite:
 			default:
 				return fmt.Errorf("unsupported operation %q for repo %q", operation, identity)
 			}

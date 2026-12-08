@@ -66,7 +66,21 @@ func (b bridge) repoAPI(tool string, args []string) (string, []string, string, e
 		return "", nil, "", err
 	}
 	if err := repository.allows(RepoAPI); err != nil {
-		return "", nil, "", err
+		if parsed.EscapedPath() != prefix+"/issues" {
+			return "", nil, "", err
+		}
+		var operation string
+		switch {
+		case method == "GET" && body == "":
+			operation = IssueRead
+		case method == "POST" && body != "" && parsed.RawQuery == "" && !parsed.ForceQuery:
+			operation = IssueWrite
+		default:
+			return "", nil, "", err
+		}
+		if err := repository.allows(operation); err != nil {
+			return "", nil, "", err
+		}
 	}
 	if tool == "gh" {
 		if strings.Contains(strings.ToLower(parsed.EscapedPath()), "%2f") {

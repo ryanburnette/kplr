@@ -34,6 +34,36 @@ func TestTeaAPIRepoScope(t *testing.T) {
 	}
 }
 
+func TestIssueAPIAccess(t *testing.T) {
+	const endpoint = "/repos/owner/project/issues"
+	const payload = `{"title":"Example"}`
+	for _, test := range []struct {
+		operation string
+		args      []string
+		allowed   bool
+	}{
+		{IssueRead, []string{endpoint + "?limit=1"}, true},
+		{IssueWrite, []string{endpoint, "-d", payload}, true},
+		{IssueRead, []string{endpoint, "-d", payload}, false},
+		{IssueWrite, []string{endpoint}, false},
+		{IssueWrite, []string{endpoint, "-X", "PATCH", "-d", payload}, false},
+		{IssueRead, []string{endpoint, "-X", "GET", "-d", payload}, false},
+		{IssueRead, []string{"/repos/owner/project/%69ssues"}, false},
+		{IssueRead, []string{endpoint + "/1"}, false},
+		{IssueRead, []string{"/repos/owner/project"}, false},
+		{IssueRead, []string{"/repos/owner/other/issues"}, false},
+	} {
+		b := bridge{repositories: []Repository{{Forge: "gitea", Host: "git.example.org", Repo: "owner/project", SSHPort: 443, Allow: []string{test.operation}}}}
+		if err := ValidateRepositories(b.repositories); err != nil {
+			t.Fatal(err)
+		}
+		_, _, _, err := b.repoAPI("tea", test.args)
+		if (err == nil) != test.allowed {
+			t.Errorf("%s with args %q: allowed = %v, want %v (%v)", test.operation, test.args, err == nil, test.allowed, err)
+		}
+	}
+}
+
 func TestGitHubAPIRepoScope(t *testing.T) {
 	b := bridge{repositories: []Repository{
 		{Forge: "github", Host: "github.com", Repo: "owner/project", SSHPort: 22, Allow: []string{RepoAPI}},
