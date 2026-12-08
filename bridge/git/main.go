@@ -57,7 +57,7 @@ func Run(tool string, args []string) error {
 		if isRepoAPI(tool, args) {
 			return call(tool, args)
 		}
-		args, err := localPRBody(args)
+		args, err := localCommandBody(args)
 		if err != nil {
 			return err
 		}
@@ -175,6 +175,16 @@ func (b bridge) command(tool string, args []string) (string, []string, error) {
 	case "ssh":
 		return b.gitTransport(args)
 	case "tea", "gh":
+		if tool == "tea" && len(args) > 0 {
+			switch args[0] {
+			case "issues", "issue", "i":
+				return b.teaIssue(args[1:])
+			case "comments", "comment":
+				if len(args) > 1 && (args[1] == "list" || args[1] == "ls" || args[1] == "add") {
+					return b.teaComment(args[1], args[2:])
+				}
+			}
+		}
 		return b.pullRequest(tool, args)
 	default:
 		return "", nil, errors.New("unsupported bridge command")
@@ -298,7 +308,7 @@ func checkoutPR(number string) error {
 	return nil
 }
 
-func localPRBody(args []string) ([]string, error) {
+func localCommandBody(args []string) ([]string, error) {
 	converted := make([]string, 0, len(args))
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -310,7 +320,7 @@ func localPRBody(args []string) ([]string, error) {
 		case "--body-file":
 		default:
 			converted = append(converted, arg)
-			if (prValues[arg] || arg == "--repo" || arg == "-R") && i+1 < len(args) {
+			if (prValues[arg] || arg == "--repo" || arg == "-R" || arg == "-t" || arg == "-d" || arg == "-r") && i+1 < len(args) {
 				i++
 				converted = append(converted, args[i])
 			}
@@ -327,22 +337,22 @@ func localPRBody(args []string) ([]string, error) {
 		if path != "-" {
 			file, err := os.Open(path)
 			if err != nil {
-				return nil, fmt.Errorf("open sandbox PR body: %w", err)
+				return nil, fmt.Errorf("open sandbox body: %w", err)
 			}
 			defer file.Close()
 			info, err := file.Stat()
 			if err != nil || !info.Mode().IsRegular() {
-				return nil, errors.New("PR body must be a regular file")
+				return nil, errors.New("body must be a regular file")
 			}
 			input = file
 		}
 		const maxBodySize = 16 * 1024
 		body, err := io.ReadAll(io.LimitReader(input, maxBodySize+1))
 		if err != nil {
-			return nil, fmt.Errorf("read sandbox PR body: %w", err)
+			return nil, fmt.Errorf("read sandbox body: %w", err)
 		}
 		if len(body) > maxBodySize {
-			return nil, errors.New("PR body exceeds 16 KiB")
+			return nil, errors.New("body exceeds 16 KiB")
 		}
 		converted = append(converted, valueFlag, string(body))
 	}
