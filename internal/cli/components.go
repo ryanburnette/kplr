@@ -203,7 +203,8 @@ func readRecipe(root string) (projectRecipe, error) {
 		if chrome, ok := instance.(chromeConfig); ok {
 			endpoint = chrome.EndpointEnv
 		}
-		for _, key := range []string{endpoint, entry.bridge.TokenEnv} {
+		token := entry.bridge.TokenEnv
+		for _, key := range []string{endpoint, token, launch.LegacyEnvironmentName(endpoint), launch.LegacyEnvironmentName(token)} {
 			if key == "" {
 				continue
 			}

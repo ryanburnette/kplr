@@ -68,7 +68,7 @@ func TestBridgeDeclarations(t *testing.T) {
  "tasks":{"type":"bridge/basecamp","config":{}},
  "workspace":{"type":"bridge/gws","config":{"container":"example","allow":["calendar events list"]}}
  }}`
-	for _, key := range []string{"KPLR_BRAVE_SEARCH_TOKEN", "KPLR_BRAVE_SEARCH_URL", "CUSTOM_CDP"} {
+	for _, key := range []string{"KPLR_BRAVE_SEARCH_TOKEN", "KPLR_BRAVE_SEARCH_URL", "KPLR_BRAVE_TOKEN", "KPLR_BRAVE_URL", "CUSTOM_CDP"} {
 		if err := os.WriteFile(manifest, []byte(strings.ReplaceAll(data, "CUSTOM_CDP", key)), 0600); err != nil {
 			t.Fatal(err)
 		}

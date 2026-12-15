@@ -112,7 +112,7 @@ use `default` unless the recipe specifies a slot matching `^[a-z][a-z0-9]*$`.
 ### Requirement: Bridge environment variables
 
 Configured bridges SHALL use distinct environment variable names for their
-endpoints and tokens.
+endpoints and tokens, including compatibility aliases.
 
 #### Scenario: Chrome claims a variable used by Brave Search
 
