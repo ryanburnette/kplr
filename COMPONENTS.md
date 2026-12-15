@@ -8,6 +8,7 @@
 | Manifest | The file that records the recipe at `.kplr/config.json`. |
 | Component | A configured instance in the recipe. In the README example, `sandbox` is its recipe-local name, `runtime/apple-container` is its type, and `config` holds the settings defined by that type. |
 | Role | A job a component performs. One component can fill multiple roles. |
+| Host | The trusted machine running the CLI. It supplies local resources, manages the runtime and performs bridge operations. |
 | Runtime | The implementation that consumes launch inputs and manages the workload's lifecycle. Apple Container and Colima Compose also enforce the sandbox. |
 | Sandbox | The enforced boundary around the workload. It governs access to files, processes, networks, and host services. |
 | Workload | The process that runs inside the sandbox. It can be the configured agent or a command supplied to `kplr run`. |

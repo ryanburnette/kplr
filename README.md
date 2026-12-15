@@ -9,10 +9,31 @@ host's existing credentials.
 See the [glossary](COMPONENTS.md#glossary) for the terms used in recipes,
 `kplr inspect`, and the component contracts.
 
-The [recipe composition spec](openspec/specs/recipes/spec.md) describes
-which manifests `.kplr` accepts. Propose changes to those rules under
+## Host and sandbox
+
+The **host** is the trusted machine where you run `kplr`. Its operator
+provides the container tools, storage, network connections and credentials.
+For example, if a workspace lives on an SMB share over Tailscale, connect
+and mount it on the host first. The recipe can then grant access to that
+directory if the runtime supports it.
+
+The **project** supplies the recipe, image definition and toolchain.
+The **runtime** starts the workload and enforces the sandbox. A bridge
+lets the workload request a host operation while reusable credentials
+stay on the host. The CLI coordinates one launch at a time per invocation.
+It requires no separate `.kplr` daemon.
+
+Review a project's recipe, build files, mounts, environment forwarding
+and Compose configuration before running it. `kplr inspect` reports
+declarations and selected host checks. It cannot verify every effect of
+an image build or a Compose service. The built-in network policies allow
+public IPv4 traffic by default.
+
+The [recipe spec](openspec/specs/recipes/spec.md) covers accepted manifests.
+The [runtime spec](openspec/specs/runtime/spec.md) covers preparation,
+launch and cleanup. Propose changes to those rules under
 `openspec/changes/`. Run `openspec validate --all --strict` to check the
-specs and `go test ./internal/cli` to check the implementation.
+specs and `go test ./...` to check the implementation.
 
 ## Use `.kplr`
 

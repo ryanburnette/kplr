@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -30,8 +31,15 @@ func TestRecipeCanReplaceAgentLauncher(t *testing.T) {
 		if err := run([]string{"-C", root, "inspect"}, io.Discard); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(configDir, "local.sh"), []byte(script), 0700); err != nil {
-			t.Fatal(err)
+		if step.want != "" {
+			t.Setenv("PATH", t.TempDir())
+			err := run([]string{"-C", root, "run"}, io.Discard)
+			if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), `prepare component "agent"`) {
+				t.Fatalf("missing launcher: %v", err)
+			}
+			if err := os.WriteFile(filepath.Join(configDir, "local.sh"), []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
 		}
 		project, err := readRecipe(root)
 		if err != nil {
