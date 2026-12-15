@@ -134,6 +134,11 @@ include the directory and both files in `.dockerignore`.
   `bridge/git` accepts an explicit repository and operation policy, and
   `bridge/brave-search` supplies `KPLR_BRAVE_SEARCH_URL` and
   `KPLR_BRAVE_SEARCH_TOKEN` to a compatible search client.
+- Each bridge needs distinct endpoint and token environment variables.
+  For Chrome, `endpoint_env` defaults to `BU_CDP_WS`. The optional
+  `name` and `scope` describe the project’s intended use. They do not
+  restrict browser debugging. `kplr inspect` shows declared bridge access
+  without starting services or fetching credentials.
 - For `bridge/gws`, set `allow` to space-separated Workspace API method
   paths such as `calendar events list`, or use `["*"]` for all Workspace
   API methods available to the managed Google account. The guest client

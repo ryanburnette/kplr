@@ -24,7 +24,7 @@ func configureBraveSearch(c braveSearchConfig) (component, error) {
 }
 
 func (c braveSearchConfig) Inspect(w *terminal.Table, _ string) {
-	w.AddRow("Brave Search bridge", "configured", "web search through the host Brave API key")
+	w.AddRow("Brave Search bridge", "declared", "web search through the host Brave API key")
 }
 
 func (c braveSearchConfig) Prepare(p *launch.Plan) error {

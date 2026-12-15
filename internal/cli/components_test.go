@@ -54,3 +54,43 @@ func TestVersionFiveRecipe(t *testing.T) {
 		}
 	}
 }
+
+func TestBridgeDeclarations(t *testing.T) {
+	root := t.TempDir()
+	manifest := filepath.Join(root, ".kplr", "config.json")
+	if err := os.Mkdir(filepath.Dir(manifest), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const data = `{"version":5,"components":{
+ "runtime":{"type":"runtime/colima-compose","config":{"firewall":{"firewall_table":"test","bridge_interface":"br-test"}}},
+ "browser":{"type":"bridge/chrome","config":{"name":"Example","scope":"project description","endpoint_env":"CUSTOM_CDP"}},
+ "search":{"type":"bridge/brave-search","config":{"secret":"hidden-key"}},
+ "tasks":{"type":"bridge/basecamp","config":{}},
+ "workspace":{"type":"bridge/gws","config":{"container":"example","allow":["calendar events list"]}}
+ }}`
+	for _, key := range []string{"KPLR_BRAVE_SEARCH_TOKEN", "KPLR_BRAVE_SEARCH_URL", "CUSTOM_CDP"} {
+		if err := os.WriteFile(manifest, []byte(strings.ReplaceAll(data, "CUSTOM_CDP", key)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var output strings.Builder
+		err := run([]string{"-C", root, "inspect"}, &output)
+		if key != "CUSTOM_CDP" {
+			if err == nil || !strings.Contains(err.Error(), "both set") || !strings.Contains(err.Error(), key) {
+				t.Fatalf("collision %q: %v", key, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain := strings.Join(strings.Fields(output.String()), " ")
+		for _, want := range []string{"Chrome bridge declared host browser debugging via CUSTOM_CDP", "project description", "Brave Search bridge declared", "Basecamp bridge declared", "GWS bridge declared", "calendar events list"} {
+			if !strings.Contains(plain, want) {
+				t.Errorf("missing %q in %s", want, plain)
+			}
+		}
+		if strings.Contains(plain, "hidden-key") {
+			t.Fatal("inspection exposed secret lookup name")
+		}
+	}
+}

@@ -30,9 +30,8 @@ func configureGit(c gitBridgeConfig) (component, error) {
 	return c, nil
 }
 func (c gitBridgeConfig) Inspect(w *terminal.Table, _ string) {
-	w.AddRow("Git bridge", "configured", "kplr, credentials stay on the host")
 	for _, r := range c.Repositories {
-		w.AddRow("Git bridge", r.Forge, fmt.Sprintf("%q (SSH port %d): %s", r.Host+"/"+r.Repo, r.SSHPort, strings.Join(r.Allow, ", ")))
+		w.AddRow("Git bridge", "declared", fmt.Sprintf("%q (%s, SSH port %d): %s", r.Host+"/"+r.Repo, r.Forge, r.SSHPort, strings.Join(r.Allow, ", ")))
 	}
 }
 func (c gitBridgeConfig) Prepare(p *launch.Plan) error {
@@ -62,7 +61,7 @@ func configureCodex(c inferenceConfig) (component, error) {
 	return c, nil
 }
 func (c inferenceConfig) Inspect(w *terminal.Table, _ string) {
-	w.AddRow("Codex inference", "configured", fmt.Sprintf("%q via ChatGPT on the Mac; credentials stay on the host", c.Model))
+	w.AddRow("Codex inference", "declared", fmt.Sprintf("%q via ChatGPT using host credentials", c.Model))
 }
 func (c inferenceConfig) Prepare(p *launch.Plan) error {
 	codexHome := os.Getenv("CODEX_HOME")
@@ -101,7 +100,7 @@ func configureChat(route inference.ChatRoute) (component, error) {
 	return chatBridge(route), nil
 }
 func (c chatBridge) Inspect(w *terminal.Table, _ string) {
-	w.AddRow("Chat inference", "configured", fmt.Sprintf("%q via %q; credentials stay on the host", c.Model, c.Endpoint))
+	w.AddRow("Chat inference", "declared", fmt.Sprintf("%q via %q using host credentials", c.Model, c.Endpoint))
 }
 func (c chatBridge) Prepare(p *launch.Plan) error {
 	data, err := json.Marshal(c)
@@ -117,7 +116,7 @@ type basecampConfig struct{}
 
 func configureBasecamp(c basecampConfig) (component, error) { return c, nil }
 func (basecampConfig) Inspect(w *terminal.Table, _ string) {
-	w.AddRow("Basecamp CLI bridge", "configured", "all account API operations allowed by the Mac Basecamp login")
+	w.AddRow("Basecamp bridge", "declared", "all account API operations allowed by the host Basecamp login")
 }
 func (basecampConfig) Prepare(*launch.Plan) error {
 
@@ -145,16 +144,13 @@ func configureChrome(c chromeConfig) (component, error) {
 		}
 	}
 
-	if c.Name == "" {
-		c.Name = "Chrome"
-	}
-	if c.Scope == "" {
-		c.Scope = "regular Chrome on the Mac when debugging is enabled"
-	}
 	return c, nil
 }
 func (c chromeConfig) Inspect(w *terminal.Table, _ string) {
-	w.AddRow("Bridge", "declared", fmt.Sprintf("%q — %q", c.Name, c.Scope))
+	w.AddRow("Chrome bridge", "declared", "host browser debugging via "+c.EndpointEnv+" when enabled")
+	if c.Name != "" || c.Scope != "" {
+		w.AddRow("Chrome description", "declared", fmt.Sprintf("project label %q, scope %q", c.Name, c.Scope))
+	}
 }
 func (c chromeConfig) Prepare(p *launch.Plan) error {
 	p.ClearBridgeEnv = append(p.ClearBridgeEnv, c.EndpointEnv)

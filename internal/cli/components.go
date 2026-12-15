@@ -176,6 +176,7 @@ func readRecipe(root string) (projectRecipe, error) {
 	}
 	var project projectRecipe
 	var matchHostVersion bool
+	bridgeEnv := make(map[string]string)
 	seen := make(map[string]string)
 	outputs := make(map[string]string)
 	for _, name := range slices.Sorted(maps.Keys(manifest.Components)) {
@@ -196,6 +197,19 @@ func readRecipe(root string) (projectRecipe, error) {
 		}
 		if agent, ok := instance.(codexAgentConfig); ok {
 			matchHostVersion = agent.MatchHostVersion
+		}
+		endpoint := entry.bridge.EndpointEnv
+		if chrome, ok := instance.(chromeConfig); ok {
+			endpoint = chrome.EndpointEnv
+		}
+		for _, key := range []string{endpoint, entry.bridge.TokenEnv} {
+			if key == "" {
+				continue
+			}
+			if previous, exists := bridgeEnv[key]; exists {
+				return projectRecipe{}, fmt.Errorf("bridges %q and %q both set %q", previous, name, key)
+			}
+			bridgeEnv[key] = name
 		}
 		if launcher, ok := instance.(interface{ launcherSlot() string }); ok {
 			slot := launcher.launcherSlot()
