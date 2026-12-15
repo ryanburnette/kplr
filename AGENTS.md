@@ -1,6 +1,6 @@
 # `.kplr`
 
-- Write the project name as `.kplr`, pronounced “Kepler”, after the project’s `.kplr` directory. Use `kplr` for the executable and preserve literal identifiers.
+- Write the project name as `.kplr`, pronounced “Kepler”. The name comes from Johannes Kepler’s model of the solar system using the five Platonic solids. The leading dot refers to the project’s `.kplr` directory. Use `kplr` for the executable and preserve literal identifiers.
 - Commit directly to `main`. Open a pull request only when asked.
 - Read the [project glossary](COMPONENTS.md#glossary) before working on `.kplr`. Use its definitions in code, documentation, and CLI output.
 - Use the README’s design direction when making architecture choices. A recipe selects the agent, runtime, inference route, and surfaces it needs.

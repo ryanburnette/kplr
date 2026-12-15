@@ -1,10 +1,14 @@
 # `.kplr`
 
-`.kplr` (pronounced “Kepler”) takes its name from the `.kplr` directory in each project.
-It runs an agent in a project-configured sandbox. A recipe selects
+`.kplr` runs an agent in a project-configured sandbox. A recipe selects
 the runtime, agent launcher, inference route, and resources the agent can
 use. Host bridges give the sandbox access to specific services using the
 host's existing credentials.
+
+The name `.kplr` (pronounced “Kepler”) comes from [Johannes Kepler’s
+model of the solar system](https://mathshistory.st-andrews.ac.uk/Biographies/Kepler/),
+which used the five Platonic solids to explain the spacing of the planets.
+The leading dot is a nod to each project’s `.kplr` directory.
 
 See the [glossary](COMPONENTS.md#glossary) for the terms used in recipes,
 `kplr inspect`, and the component contracts.
