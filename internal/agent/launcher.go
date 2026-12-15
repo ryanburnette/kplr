@@ -37,3 +37,10 @@ var openCodeScript []byte
 func WriteOpenCodeLauncher(runtimeDir string) (string, error) {
 	return WriteLauncher(runtimeDir, "opencode", openCodeScript, "")
 }
+
+//go:embed pi.sh
+var piScript []byte
+
+func WritePiLauncher(runtimeDir string) (string, error) {
+	return WriteLauncher(runtimeDir, "pi", piScript, "")
+}

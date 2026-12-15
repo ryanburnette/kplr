@@ -11,7 +11,7 @@
 | Runtime | The implementation that consumes launch inputs and manages the workload's lifecycle. Apple Container and Colima Compose also enforce the sandbox. |
 | Sandbox | The enforced boundary around the workload. It governs access to files, processes, networks, and host services. |
 | Workload | The process that runs inside the sandbox. It can be the configured agent or a command supplied to `kplr run`. |
-| Agent adapter | A component that supplies a launcher for an agent. Built-in adapters include Codex and OpenCode. |
+| Agent adapter | A component that supplies a launcher for an agent. Built-in adapters include Codex, OpenCode and Pi. |
 | Launcher | The executable entry point that starts the agent inside the sandbox. A project can supply its own with `agent/launcher`. |
 | Inference route | The model, API protocol, and destination used for model requests. An inference bridge can supply the route. Codex can also use its native provider configuration. |
 | Surface | Access granted to the workload. Describe the resource, destination, and operation where they matter. A read/write mount at `/workspace` and access to specific Git operations on a named repository are both surfaces. |
@@ -32,7 +32,7 @@ The `.kplr` core reads the recipe, validates the composition, and coordinates pr
 | --- | --- | --- |
 | Sandbox | Enforce and describe access to files, processes, networks, and host services. Every launch requires a sandbox. | Colima applies network rules in its VM. Apple Container installs network rules in the guest before dropping privileges. Each adapter defines its mounts and workload user. |
 | Runtime | Start and stop the workload and consume its launch inputs. | `runtime/apple-container` and `runtime/colima-compose` each implement both roles. |
-| Agent adapter | Turn an agent selection and policy into a launchable entry point. | `agent/codex`, `agent/opencode`, and `agent/launcher` provide launcher artifacts. |
+| Agent adapter | Turn an agent selection and policy into a launchable entry point. | `agent/codex`, `agent/opencode`, `agent/pi` and `agent/launcher` provide launcher artifacts. |
 | Inference route | Select the model, API protocol, and destination a client uses. | The Codex Responses bridge and Chat Completions bridge currently provide both an inference route and a host bridge. Codex can also use its native provider configuration. |
 | Bridge | Scope a workload's access to an operation backed by the host. | Git, Basecamp, Brave Search, Google Workspace, Chrome debugging, and the two inference bridges. |
 | Resource provider | Contribute files, mounts, or build inputs. | Host skill mounts, the bundled bridge client, and the host Codex version input. |
@@ -53,7 +53,11 @@ Keep reusable implementation code with its role. Keep recipes, local adapters, a
 
 ## Launcher artifact contract
 
-An agent launcher provider contributes a build context containing `/launcher`. The Colima runtime exposes it to Compose at `KPLR_AGENT_CONTEXT`. A Compose project can copy that file to its chosen executable path and set its mode to 0755. The entry point receives the user's command arguments and runs inside the container.
+An agent launcher provider contributes a build context containing `/launcher`.
+The default slot supplies `KPLR_AGENT_CONTEXT`. Named slots supply
+`KPLR_AGENT_<SLOT>_CONTEXT`, with the slot in uppercase. Projects can
+use these contexts through Apple Container build inputs or Compose.
+Copy the launcher to a distinct executable path and set its mode to 0755.
 
 Both the built-in Codex component and the project launcher component implement this contract. To substitute a project launcher, select this component and put the executable script in the project's `.kplr` directory.
 

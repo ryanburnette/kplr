@@ -3,6 +3,7 @@ package cli
 import (
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -102,5 +103,40 @@ func TestCodexHostVersion(t *testing.T) {
 	}
 	if _, err := readRecipe(root); err == nil || !strings.Contains(err.Error(), "match_host_version") {
 		t.Fatalf("duplicate version source: %v", err)
+	}
+}
+
+func TestPiLauncher(t *testing.T) {
+	root := t.TempDir()
+	executable := filepath.Join(root, "pi stub")
+	if err := os.WriteFile(executable, []byte(`#!/bin/sh
+set -eu
+test "$#" = 3
+test "$1" = "--mode"
+test "$2" = "json"
+test "$3" = "prompt with spaces"
+cat
+echo diagnostic >&2
+exit 7
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	adapter, err := configurePi(piAgentConfig{Executable: executable})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := &launch.Plan{Directory: root, Environment: map[string]string{}}
+	if err := adapter.Prepare(plan); err != nil {
+		t.Fatal(err)
+	}
+	launcher := filepath.Join(plan.Environment["KPLR_AGENT_PI_CONTEXT"], "launcher")
+	cmd := exec.Command("/bin/sh", launcher, "--mode", "json", "prompt with spaces")
+	cmd.Env = []string{"KPLR_PI_EXECUTABLE=" + plan.Environment["KPLR_PI_EXECUTABLE"]}
+	cmd.Stdin = strings.NewReader("input\n")
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err = cmd.Run()
+	if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 7 || stdout.String() != "input\n" || stderr.String() != "diagnostic\n" {
+		t.Fatalf("Pi launcher: %v, stdout %q, stderr %q", err, stdout.String(), stderr.String())
 	}
 }

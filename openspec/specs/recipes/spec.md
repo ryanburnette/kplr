@@ -96,13 +96,13 @@ A recipe MAY omit an agent adapter and inference route.
 ### Requirement: Launcher slot ownership
 
 Each launcher slot SHALL have at most one provider. Codex provides
-`default` and OpenCode provides `opencode`. A project launcher SHALL
+`default`, OpenCode provides `opencode` and Pi provides `pi`. A project launcher SHALL
 use `default` unless the recipe specifies a slot matching `^[a-z][a-z0-9]*$`.
 
 #### Scenario: Different slots
 
-- **WHEN** a valid runtime is paired with Codex and OpenCode
-- **THEN** `.kplr` accepts both adapters
+- **WHEN** a valid runtime is paired with Codex, OpenCode and Pi
+- **THEN** `.kplr` accepts all three adapters
 
 #### Scenario: Competing launchers
 

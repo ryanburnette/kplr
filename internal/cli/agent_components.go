@@ -131,3 +131,33 @@ func (c projectAgentConfig) Prepare(p *launch.Plan) error {
 	p.Environment[output] = directory
 	return nil
 }
+
+type piAgentConfig struct {
+	Executable string `json:"executable"`
+}
+
+func (piAgentConfig) launcherSlot() string { return "pi" }
+
+func configurePi(c piAgentConfig) (component, error) {
+	if c.Executable == "" {
+		c.Executable = "/usr/local/bin/pi"
+	}
+	if !path.IsAbs(c.Executable) {
+		return nil, errors.New("Pi executable requires an absolute container path")
+	}
+	return c, nil
+}
+
+func (c piAgentConfig) Inspect(w *terminal.Table, _ string) {
+	w.AddRow("Pi agent", "configured", fmt.Sprintf("%q", c.Executable))
+}
+
+func (c piAgentConfig) Prepare(p *launch.Plan) error {
+	directory, err := agent.WritePiLauncher(p.Directory)
+	if err != nil {
+		return err
+	}
+	p.Environment["KPLR_AGENT_PI_CONTEXT"] = directory
+	p.Environment["KPLR_PI_EXECUTABLE"] = c.Executable
+	return nil
+}

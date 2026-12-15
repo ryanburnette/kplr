@@ -80,6 +80,7 @@ func bridgeType[T any](configure func(T) (component, error), bridge launch.Bridg
 var componentTypes = map[string]componentType{
 	"agent/codex":             componentConfig(configureCodexAgent),
 	"agent/opencode":          componentConfig(configureOpenCode),
+	"agent/pi":                componentConfig(configurePi),
 	"agent/launcher":          componentConfig(configureProjectAgent),
 	"runtime/apple-container": runtimeType(apple.New),
 	"runtime/colima-compose":  runtimeType(colima.New),

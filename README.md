@@ -119,7 +119,7 @@ include the directory and both files in `.dockerignore`.
 
 ### Agent and service configuration
 
-- Use `agent/codex`, `agent/opencode`, or `agent/launcher` to contribute
+- Use `agent/codex`, `agent/opencode`, `agent/pi` or `agent/launcher` to contribute
   a launcher to the image. Install the agent binary and keep its provider,
   plugin, and state configuration in the project.
 - To build with the host Codex version, set `"match_host_version": true`
@@ -154,6 +154,37 @@ include the directory and both files in `.dockerignore`.
 - Use `kplr skills` to inspect the host catalog. Use
   `kplr skills add <name>` and `kplr skills remove <name>` to edit the
   recipe. Skills mount read-only by default.
+
+### Run the Pi coding harness
+
+Add `"assistant": {"type": "agent/pi", "config": {}}` to `components`.
+The launcher uses `/usr/local/bin/pi` by default. Set `config.executable`
+to the absolute path of the Pi binary if the image installs it elsewhere.
+
+For Apple Container, include these settings in the runtime config:
+
+```json
+{
+  "build_inputs": {"pi-launcher": "KPLR_AGENT_PI_CONTEXT"},
+  "pass_env": ["KPLR_PI_EXECUTABLE"],
+  "command": ["/usr/local/bin/kplr-pi"]
+}
+```
+
+In a sandbox image with Node.js and npm, install [Pi](https://pi.dev/)
+and copy the launcher to its own path:
+
+```dockerfile
+RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.10.0
+COPY --from=pi-launcher /launcher /usr/local/bin/kplr-pi
+RUN chmod 0755 /usr/local/bin/kplr-pi
+```
+
+Run `kplr run --build kplr-pi --version` to check the installation.
+Keep Pi provider and session configuration in the project. The adapter
+forwards arguments and standard streams without importing host Pi settings
+or credentials. For Colima Compose, map the same build context and
+executable variable in the sandbox service.
 
 ## Extend `.kplr`
 

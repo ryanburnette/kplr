@@ -99,6 +99,7 @@ func TestRecipeComposition(t *testing.T) {
 	const runtime = `"dev.vm-1":{"type":"runtime/apple-container","config":{"image":"test","dockerfile":"Dockerfile","command":["/bin/sh"]}}`
 	const colima = `"other":{"type":"runtime/colima-compose","config":{"firewall":{"firewall_table":"test","bridge_interface":"br-test"}}}`
 	const codex = `"codex":{"type":"agent/codex","config":{"inference":"native"}}`
+	const pi = `"pi":{"type":"agent/pi","config":{}}`
 	const launcher = `"custom":{"type":"agent/launcher","config":{"launcher":"local.sh"}}`
 	recipe := func(entries ...string) string {
 		return `{"version":5,"components":{` + strings.Join(entries, ",") + `}}`
@@ -113,7 +114,9 @@ func TestRecipeComposition(t *testing.T) {
 		{"invalid name", recipe(strings.Replace(runtime, "dev.vm-1", "dev/vm", 1)), "invalid component name"},
 		{"missing config", recipe(runtime, `"agent":{"type":"agent/codex"}`), "expected a JSON object"},
 		{"array config", recipe(runtime, `"agent":{"type":"agent/codex","config":[]}`), "expected a JSON object"},
-		{"distinct slots", recipe(runtime, codex, `"other":{"type":"agent/opencode","config":{}}`), ""},
+		{"distinct slots", recipe(runtime, codex, pi, `"other":{"type":"agent/opencode","config":{}}`), ""},
+		{"Pi slot conflict", recipe(runtime, pi, `"custom":{"type":"agent/launcher","config":{"launcher":"local.sh","slot":"pi"}}`), `both provide agent launcher slot "pi"`},
+		{"relative Pi executable", recipe(runtime, `"pi":{"type":"agent/pi","config":{"executable":"bin/pi"}}`), "absolute container path"},
 		{"default slot conflict", recipe(runtime, codex, launcher), `both provide agent launcher slot "default"`},
 		{"invalid slot", recipe(runtime, `"other":{"type":"agent/launcher","config":{"launcher":"other.sh","slot":"2nd"}}`), "launcher slot requires"},
 		{"repeated type", recipe(runtime, launcher, `"other":{"type":"agent/launcher","config":{"launcher":"other.sh","slot":"other"}}`), `both use "agent/launcher"`},
