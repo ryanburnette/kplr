@@ -17,10 +17,10 @@ import (
 func (openCodeAgentConfig) launcherSlot() string { return "opencode" }
 
 type openCodeAgentConfig struct {
-	Executable          string              `json:"executable"`
-	Standalone          bool                `json:"standalone"`
-	SeedHostPreferences bool                `json:"seed_host_preferences"`
-	Preferences         openCodePreferences `json:"preferences"`
+	Executable          string               `json:"executable"`
+	Standalone          bool                 `json:"standalone"`
+	SeedHostPreferences bool                 `json:"seed_host_preferences"`
+	Preferences         *openCodePreferences `json:"preferences"`
 }
 
 type openCodePreferences struct {
@@ -48,11 +48,33 @@ func configureOpenCode(c openCodeAgentConfig) (component, error) {
 }
 
 func (c openCodeAgentConfig) Inspect(w *terminal.Table, _ string) {
-	w.AddRow("OpenCode agent", "configured", fmt.Sprintf("%q, standalone: %t, seed host preferences: %t", c.Executable, c.Standalone, c.SeedHostPreferences))
+	w.AddRow("OpenCode agent", "configured", fmt.Sprintf("%q, standalone: %t", c.Executable, c.Standalone))
+	if c.SeedHostPreferences || c.Preferences != nil {
+		w.AddRow("OpenCode preferences", "declared", fmt.Sprintf("legacy seeding, read host settings: %t", c.SeedHostPreferences))
+	}
 }
 
 func (c openCodeAgentConfig) Prepare(p *launch.Plan) error {
-	prefs := c.Preferences
+	if c.SeedHostPreferences || c.Preferences != nil {
+		if err := c.prepareLegacyPreferences(p); err != nil {
+			return err
+		}
+	}
+	directory, err := agent.WriteOpenCodeLauncher(p.Directory)
+	if err != nil {
+		return err
+	}
+	p.Environment["KPLR_AGENT_OPENCODE_CONTEXT"] = directory
+	p.Environment["KPLR_OPENCODE_EXECUTABLE"] = c.Executable
+	p.Environment["KPLR_OPENCODE_STANDALONE"] = strconv.FormatBool(c.Standalone)
+	return nil
+}
+
+func (c openCodeAgentConfig) prepareLegacyPreferences(p *launch.Plan) error {
+	var prefs openCodePreferences
+	if c.Preferences != nil {
+		prefs = *c.Preferences
+	}
 	if c.SeedHostPreferences {
 		hostConfig := os.Getenv("XDG_CONFIG_HOME")
 		var err error
@@ -78,13 +100,6 @@ func (c openCodeAgentConfig) Prepare(p *launch.Plan) error {
 	if err != nil {
 		return fmt.Errorf("encode OpenCode terminal preferences: %w", err)
 	}
-	directory, err := agent.WriteOpenCodeLauncher(p.Directory)
-	if err != nil {
-		return err
-	}
-	p.Environment["KPLR_AGENT_OPENCODE_CONTEXT"] = directory
 	p.Environment["KPLR_OPENCODE_PREFERENCES"] = string(data)
-	p.Environment["KPLR_OPENCODE_EXECUTABLE"] = c.Executable
-	p.Environment["KPLR_OPENCODE_STANDALONE"] = strconv.FormatBool(c.Standalone)
 	return nil
 }

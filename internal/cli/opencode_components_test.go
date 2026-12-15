@@ -59,3 +59,26 @@ func TestOpenCodeSeedsSettingsOnce(t *testing.T) {
 		t.Fatalf("launch replaced edited settings: %s", data)
 	}
 }
+
+func TestOpenCodeLeavesPreferencesToProject(t *testing.T) {
+	home := t.TempDir()
+	plan := &launch.Plan{Directory: t.TempDir(), Environment: map[string]string{}}
+	adapter, err := configureOpenCode(openCodeAgentConfig{Executable: "/usr/bin/true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := adapter.Prepare(plan); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := plan.Environment["KPLR_OPENCODE_PREFERENCES"]; ok {
+		t.Fatal("unexpected preferences")
+	}
+	cmd := exec.Command("/bin/sh", filepath.Join(plan.Environment["KPLR_AGENT_OPENCODE_CONTEXT"], "launcher"))
+	cmd.Env = []string{"XDG_CONFIG_HOME=" + home, "KPLR_OPENCODE_EXECUTABLE=/usr/bin/true"}
+	if data, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("launch: %v: %s", err, data)
+	}
+	if _, err := os.Stat(filepath.Join(home, "opencode")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected settings directory: %v", err)
+	}
+}

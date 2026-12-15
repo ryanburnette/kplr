@@ -175,6 +175,7 @@ func readRecipe(root string) (projectRecipe, error) {
 		return projectRecipe{}, fmt.Errorf("unsupported manifest version %d", version.Version)
 	}
 	var project projectRecipe
+	var matchHostVersion bool
 	seen := make(map[string]string)
 	outputs := make(map[string]string)
 	for _, name := range slices.Sorted(maps.Keys(manifest.Components)) {
@@ -193,6 +194,9 @@ func readRecipe(root string) (projectRecipe, error) {
 		if err != nil {
 			return projectRecipe{}, fmt.Errorf("component %q (%s): %w", name, spec.Type, err)
 		}
+		if agent, ok := instance.(codexAgentConfig); ok {
+			matchHostVersion = agent.MatchHostVersion
+		}
 		if launcher, ok := instance.(interface{ launcherSlot() string }); ok {
 			slot := launcher.launcherSlot()
 			if previous, exists := outputs[slot]; exists {
@@ -208,6 +212,9 @@ func readRecipe(root string) (projectRecipe, error) {
 		}
 		seen[spec.Type] = name
 		project.components = append(project.components, recipeComponent{name, instance})
+	}
+	if matchHostVersion && seen["build/codex-version"] != "" {
+		return projectRecipe{}, errors.New("use either agent/codex match_host_version or build/codex-version")
 	}
 	if project.runtime == nil {
 		return projectRecipe{}, errors.New("recipe requires a runtime component")

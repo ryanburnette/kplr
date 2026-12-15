@@ -18,10 +18,11 @@ import (
 func (codexAgentConfig) launcherSlot() string { return "default" }
 
 type codexAgentConfig struct {
-	SandboxMode   string `json:"sandbox_mode"`
-	DisableDaemon bool   `json:"disable_daemon"`
-	Executable    string `json:"executable"`
-	Inference     string `json:"inference"`
+	MatchHostVersion bool   `json:"match_host_version"`
+	SandboxMode      string `json:"sandbox_mode"`
+	DisableDaemon    bool   `json:"disable_daemon"`
+	Executable       string `json:"executable"`
+	Inference        string `json:"inference"`
 }
 
 func configureCodexAgent(c codexAgentConfig) (component, error) {
@@ -49,10 +50,18 @@ func configureCodexAgent(c codexAgentConfig) (component, error) {
 }
 
 func (c codexAgentConfig) Inspect(w *terminal.Table, _ string) {
+	if c.MatchHostVersion {
+		codexVersionConfig{}.Inspect(w, "")
+	}
 	w.AddRow("Codex agent", "configured", fmt.Sprintf("%q, %s inference, inner sandbox %q, daemon disabled: %t", c.Executable, c.Inference, c.SandboxMode, c.DisableDaemon))
 }
 
 func (c codexAgentConfig) Prepare(p *launch.Plan) error {
+	if c.MatchHostVersion {
+		if err := (codexVersionConfig{}).Prepare(p); err != nil {
+			return err
+		}
+	}
 	directory, err := agent.WriteCodexLauncher(p.Directory)
 	if err != nil {
 		return err

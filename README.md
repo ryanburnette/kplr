@@ -116,6 +116,17 @@ include the directory and both files in `.dockerignore`.
 - Use `agent/codex`, `agent/opencode`, or `agent/launcher` to contribute
   a launcher to the image. Install the agent binary and keep its provider,
   plugin, and state configuration in the project.
+- To build with the host Codex version, set `"match_host_version": true`
+  in `agent/codex`. During launch preparation kplr runs `codex --version`
+  on the host. Map `KPLR_CODEX_VERSION` to the Dockerfile argument used
+  to install Codex. For example, Apple Container accepts
+  `"build_args": {"CODEX_VERSION": "KPLR_CODEX_VERSION"}`.
+  Leave the setting off for a pinned version. Existing recipes and custom
+  launchers can still use `build/codex-version` separately. Choose one source.
+- Keep OpenCode preferences in a project-owned `cli.json` and copy or mount
+  it at `$XDG_CONFIG_HOME/opencode/cli.json` (default `~/.config/opencode/cli.json`)
+  in the sandbox. The launcher leaves settings alone by default. Existing
+  recipes using `preferences` or `seed_host_preferences` still seed a missing file.
 - Inference bridges declare a model and, where supported, the upstream
   endpoint and host credential source. For a host credential helper, set
   `secret_helper` to the executable and `secret` to its lookup name.
