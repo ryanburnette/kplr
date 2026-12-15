@@ -12,7 +12,7 @@ import (
 type legacyConfig struct {
 	Version     int                  `json:"version"`
 	Runtime     colima.Firewall      `json:"colima"`
-	Git         gitBridgeConfig      `json:"git_bridge"`
+	Git         repositoryConfig     `json:"git_bridge"`
 	Codex       *inferenceConfig     `json:"codex_inference"`
 	Chat        *inference.ChatRoute `json:"openai_chat_inference"`
 	Basecamp    bool                 `json:"basecamp_bridge"`

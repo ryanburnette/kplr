@@ -38,12 +38,18 @@ type request struct {
 }
 
 type bridge struct {
+	service      Service
 	token        string
 	repositories []Repository
 	dir          string
 }
 
 func Run(tool string, args []string) error {
+	return Git.run(tool, args)
+}
+func RunGH(_ string, args []string) error  { return GH.run("gh", args) }
+func RunTea(_ string, args []string) error { return Tea.run("tea", args) }
+func (s Service) run(tool string, args []string) error {
 	switch tool {
 	case "gh", "tea":
 		if len(args) == 1 && args[0] == "--version" {
@@ -55,45 +61,45 @@ func Run(tool string, args []string) error {
 			return checkoutPR(args[2])
 		}
 		if isRepoAPI(tool, args) {
-			return call(tool, args)
+			return s.call(tool, args)
 		}
 		args, err := localCommandBody(args)
 		if err != nil {
 			return err
 		}
-		return call(tool, args)
+		return s.call(tool, args)
 	}
 	if len(args) == 0 {
 		return errors.New("expected serve or ssh")
 	}
 	switch args[0] {
 	case "serve":
-		return serve()
+		return s.Serve()
 	case "ssh":
-		return call("ssh", args[1:])
+		return s.call("ssh", args[1:])
 	default:
 		return errors.New("expected serve or ssh")
 	}
 }
 
-func serve() error {
+func (s Service) Serve() error {
 	dir, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("resolve bridge working directory: %w", err)
 	}
-	b := bridge{token: os.Getenv("KPLR_GIT_BRIDGE_TOKEN"), dir: dir}
-	if err := json.Unmarshal([]byte(os.Getenv("KPLR_GIT_REPOSITORIES")), &b.repositories); err != nil {
-		return fmt.Errorf("read Git bridge repository policy: %w", err)
+	b := bridge{service: s, token: os.Getenv(s.EndpointEnv() + "_TOKEN"), dir: dir}
+	if err := json.Unmarshal([]byte(os.Getenv(s.PolicyEnv())), &b.repositories); err != nil {
+		return fmt.Errorf("read bridge/%s repository policy: %w", s, err)
 	}
 	if len(b.token) != 64 {
 		return errors.New("bridge requires a launch token")
 	}
-	if err := ValidateRepositories(b.repositories); err != nil {
+	if err := s.Validate(b.repositories); err != nil {
 		return err
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
-		return fmt.Errorf("listen for sandbox Git requests: %w", err)
+		return fmt.Errorf("listen for sandbox repository requests: %w", err)
 	}
 	defer listener.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -109,7 +115,7 @@ func serve() error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return fmt.Errorf("accept sandbox Git request: %w", err)
+			return fmt.Errorf("accept sandbox repository request: %w", err)
 		}
 		go b.handle(ctx, conn)
 	}
@@ -130,13 +136,7 @@ func (b bridge) handle(ctx context.Context, conn net.Conn) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	var executable, body string
-	var args []string
-	if isRepoAPI(req.Tool, req.Args) {
-		executable, args, body, err = b.repoAPI(req.Tool, req.Args[1:])
-	} else {
-		executable, args, err = b.command(req.Tool, req.Args)
-	}
+	executable, args, body, err := b.authorize(req)
 	if err != nil {
 		fmt.Fprintln(conn, err)
 		return
@@ -359,18 +359,18 @@ func localCommandBody(args []string) ([]string, error) {
 	return converted, nil
 }
 
-func call(tool string, args []string) error {
-	address, token := os.Getenv("KPLR_GIT_BRIDGE"), os.Getenv("KPLR_GIT_BRIDGE_TOKEN")
+func (s Service) call(tool string, args []string) error {
+	address, token := os.Getenv(s.EndpointEnv()), os.Getenv(s.EndpointEnv()+"_TOKEN")
 	if address == "" || token == "" {
-		return errors.New("start the container through kplr run to use the Mac Git bridge")
+		return fmt.Errorf("bridge/%s is unavailable, check the recipe and start with kplr run", s)
 	}
 	conn, err := net.DialTimeout("tcp4", address, 5*time.Second)
 	if err != nil {
-		return fmt.Errorf("connect to Mac Git bridge: %w", err)
+		return fmt.Errorf("connect to repository bridge: %w", err)
 	}
 	defer conn.Close()
 	if err := json.NewEncoder(conn).Encode(request{Token: token, Tool: tool, Args: args}); err != nil {
-		return fmt.Errorf("send Git bridge request: %w", err)
+		return fmt.Errorf("send repository bridge request: %w", err)
 	}
 	if tool == "ssh" {
 		go func() {
@@ -381,14 +381,14 @@ func call(tool string, args []string) error {
 	input := bufio.NewReader(conn)
 	status, err := input.ReadString('\n')
 	if err != nil {
-		return fmt.Errorf("read Git bridge response: %w", err)
+		return fmt.Errorf("read repository bridge response: %w", err)
 	}
 	if status != "ok\n" {
 		io.Copy(os.Stderr, input)
 		return errors.New(strings.TrimSpace(status))
 	}
 	if _, err := io.Copy(os.Stdout, input); err != nil {
-		return fmt.Errorf("read Git bridge output: %w", err)
+		return fmt.Errorf("read repository bridge output: %w", err)
 	}
 	return nil
 }

@@ -35,7 +35,7 @@ The `.kplr` core reads the recipe, validates the composition, and coordinates pr
 | Runtime | Start and stop the workload and consume its launch inputs. | `runtime/apple-container` and `runtime/colima-compose` each implement both roles. |
 | Agent adapter | Turn an agent selection and policy into a launchable entry point. | `agent/codex`, `agent/opencode`, `agent/pi` and `agent/launcher` provide launcher artifacts. |
 | Inference route | Select the model, API protocol, and destination a client uses. | The Codex Responses bridge and Chat Completions bridge currently provide both an inference route and a host bridge. Codex can also use its native provider configuration. |
-| Bridge | Scope a workload's access to an operation backed by the host. | Git, Basecamp, Brave Search, Google Workspace, Chrome debugging, and the two inference bridges. |
+| Bridge | Scope a workload's access to an operation backed by the host. | Git, GitHub, Gitea, Basecamp, Brave Search, Google Workspace, Chrome debugging, and the two inference bridges. |
 | Resource provider | Contribute files, mounts, or build inputs. | Host skill mounts, the bundled bridge client, and the host Codex version input. |
 
 A component can provide more than one role. Separate implementations when there is an independent choice worth making. Both runtimes apply their own sandbox policy through the same runtime interface.

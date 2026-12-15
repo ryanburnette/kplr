@@ -65,3 +65,50 @@ func TestSelectRepositoryAndEnforcePerRepoAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkerAuthorization(t *testing.T) {
+	github := Repository{Forge: "github", Host: "github.com", Repo: "owner/project", Allow: []string{PRRead, RepoAPI}}
+	gitea := Repository{Forge: "gitea", Host: "git.example.org", Repo: "owner/project", Allow: []string{IssueRead, RepoAPI}}
+	transport := github
+	transport.SSHPort = 22
+	transport.Allow = []string{Fetch}
+	gh := bridge{service: GH, repositories: []Repository{github}}
+	tea := bridge{service: Tea, repositories: []Repository{gitea}}
+	git := bridge{service: Git, repositories: []Repository{transport}}
+	ssh := request{Tool: "ssh", Args: []string{"git@github.com", "git-upload-pack 'owner/project.git'"}}
+	pr := request{Tool: "gh", Args: []string{"pr", "list"}}
+	issues := request{Tool: "tea", Args: []string{"issues", "list"}}
+	for _, tc := range []struct {
+		worker bridge
+		req    request
+		ok     bool
+	}{
+		{gh, pr, true}, {tea, issues, true}, {git, ssh, true},
+		{gh, ssh, false}, {tea, ssh, false}, {git, pr, false}, {gh, issues, false}, {tea, pr, false},
+		{gh, request{Tool: "gh", Args: []string{"pr", "merge", "1"}}, false},
+		{gh, request{Tool: "gh", Args: []string{"pr", "list", "--repo", "owner/other"}}, false},
+	} {
+		if err := tc.worker.service.Validate(tc.worker.repositories); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err := tc.worker.authorize(tc.req); (err == nil) != tc.ok {
+			t.Errorf("%s %v: %v", tc.worker.service, tc.req, err)
+		}
+	}
+	// Give both parsers a matching repository to exercise the worker gate itself.
+	for _, worker := range []bridge{gh, tea} {
+		worker.repositories = []Repository{github, gitea}
+		for _, tool := range []string{"gh", "tea"} {
+			_, _, _, err := worker.authorize(request{Tool: tool, Args: []string{"api", "/repos/owner/project"}})
+			if (err == nil) != (tool == string(worker.service)) {
+				t.Errorf("%s accepted wrong API scope for %s: %v", worker.service, tool, err)
+			}
+		}
+	}
+	git.repositories[0].Allow = []string{Fetch, PRRead}
+	for _, req := range []request{ssh, pr} {
+		if _, _, _, err := git.authorize(req); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

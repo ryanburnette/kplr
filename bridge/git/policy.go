@@ -24,13 +24,16 @@ type Repository struct {
 	Forge   string   `json:"forge"`
 	Host    string   `json:"host"`
 	Repo    string   `json:"repo"`
-	SSHPort int      `json:"ssh_port"`
+	SSHPort int      `json:"ssh_port,omitempty"`
 	Allow   []string `json:"allow"`
 }
 
 func ValidateRepositories(repositories []Repository) error {
+	return Git.Validate(repositories)
+}
+func validateRepositories(repositories []Repository, transport bool) error {
 	if len(repositories) == 0 {
-		return fmt.Errorf("configure at least one Git bridge repository")
+		return fmt.Errorf("configure at least one repository")
 	}
 	seen := make(map[string]bool)
 	for _, repository := range repositories {
@@ -40,19 +43,19 @@ func ValidateRepositories(repositories []Repository) error {
 		}
 		switch repository.Forge {
 		case "github":
-			if repository.Host != "github.com" || repository.SSHPort != 22 {
-				return fmt.Errorf("GitHub repo %q requires github.com on SSH port 22", repository.Repo)
+			if repository.Host != "github.com" || transport && repository.SSHPort != 22 {
+				return fmt.Errorf("GitHub repo %q requires github.com and Git transport uses SSH port 22", repository.Repo)
 			}
 		case "gitea":
-			if !hostname.MatchString(repository.Host) || repository.SSHPort < 1 || repository.SSHPort > 65535 {
-				return fmt.Errorf("Gitea repo %q requires a hostname and valid SSH port", repository.Repo)
+			if !hostname.MatchString(repository.Host) || transport && (repository.SSHPort < 1 || repository.SSHPort > 65535) {
+				return fmt.Errorf("Gitea repo %q requires a hostname and Git transport requires a valid SSH port", repository.Repo)
 			}
 		default:
 			return fmt.Errorf("unsupported forge %q", repository.Forge)
 		}
 		identity := strings.ToLower(repository.Host + "/" + repository.Repo)
 		if seen[identity] {
-			return fmt.Errorf("duplicate Git bridge repo %q", identity)
+			return fmt.Errorf("duplicate bridge repo %q", identity)
 		}
 		seen[identity] = true
 		if len(repository.Allow) == 0 {
@@ -71,7 +74,7 @@ func ValidateRepositories(repositories []Repository) error {
 
 func (r Repository) allows(operation string) error {
 	if !slices.Contains(r.Allow, operation) {
-		return fmt.Errorf("Git bridge denied %s for %s/%s", operation, r.Host, r.Repo)
+		return fmt.Errorf("repository bridge denied %s for %s/%s", operation, r.Host, r.Repo)
 	}
 	return nil
 }

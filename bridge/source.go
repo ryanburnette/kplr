@@ -32,6 +32,8 @@ type clientPackage struct {
 
 var builtInClients = map[string]clientPackage{
 	"git":      {path: "bridge/git", entry: "Run"},
+	"gh":       {path: "bridge/git", entry: "RunGH"},
+	"tea":      {path: "bridge/git", entry: "RunTea"},
 	"basecamp": {path: "bridge/basecamp/client", entry: "RunCommand"},
 	"gws":      {path: "bridge/gws/client", entry: "Run"},
 }
@@ -54,7 +56,8 @@ func (c ClientConfig) CommandNames() []string {
 func (c ClientConfig) Validate() error {
 	for _, name := range slices.Sorted(maps.Keys(c.ProjectClients)) {
 		path := c.ProjectClients[name]
-		if _, reserved := builtInClients[name]; reserved || !clientName.MatchString(name) {
+		// Recipes could supply gh and tea before those clients were built in.
+		if _, reserved := builtInClients[name]; (reserved && name != "gh" && name != "tea") || !clientName.MatchString(name) {
 			return fmt.Errorf("invalid or reserved project bridge client %q", name)
 		}
 		if !filepath.IsLocal(path) || filepath.Clean(path) == "." {
@@ -93,10 +96,17 @@ func (c ClientConfig) WriteBuildContext(contextDir, projectDir string) error {
 	}
 	drivers := slices.Sorted(maps.Keys(selected))
 	packages := make(map[string]clientPackage, len(drivers))
+	staged := make(map[string]bool)
 	for _, driver := range drivers {
-		pkg, err := c.stageClient(contextDir, projectDir, driver)
-		if err != nil {
-			return fmt.Errorf("stage bridge client %q: %w", driver, err)
+		pkg := builtInClients[driver]
+		if _, project := c.ProjectClients[driver]; project {
+			pkg = clientPackage{path: "project/" + driver, entry: "Run"}
+		}
+		if !staged[pkg.path] {
+			if err := c.stageClient(contextDir, projectDir, driver, pkg); err != nil {
+				return fmt.Errorf("stage bridge client %q: %w", driver, err)
+			}
+			staged[pkg.path] = true
 		}
 		packages[driver] = pkg
 	}
@@ -107,10 +117,15 @@ func (c ClientConfig) WriteBuildContext(contextDir, projectDir string) error {
 	var source strings.Builder
 	fmt.Fprintf(&source, "package main\nimport (\n%q\n", clientModulePath+"/bridge/client")
 	handlers := make(map[string]string, len(drivers))
+	aliases := make(map[string]string)
 	for index, driver := range drivers {
 		pkg := packages[driver]
-		alias := fmt.Sprintf("adapter%d", index)
-		fmt.Fprintf(&source, "%s %q\n", alias, clientModulePath+"/"+pkg.path)
+		alias := aliases[pkg.path]
+		if alias == "" {
+			alias = fmt.Sprintf("adapter%d", index)
+			aliases[pkg.path] = alias
+			fmt.Fprintf(&source, "%s %q\n", alias, clientModulePath+"/"+pkg.path)
+		}
 		handlers[driver] = alias + "." + pkg.entry
 	}
 	source.WriteString(")\nfunc main() { client.Main(map[string]client.Handler{\n")
@@ -132,17 +147,16 @@ func (c ClientConfig) WriteBuildContext(contextDir, projectDir string) error {
 	return nil
 }
 
-func (c ClientConfig) stageClient(contextDir, projectDir, driver string) (clientPackage, error) {
-	if pkg, ok := builtInClients[driver]; ok {
-		return pkg, copyClientSources(contextDir, pkg.path, clientSources, strings.TrimPrefix(pkg.path, "bridge/"))
+func (c ClientConfig) stageClient(contextDir, projectDir, driver string, pkg clientPackage) error {
+	if _, project := c.ProjectClients[driver]; !project {
+		return copyClientSources(contextDir, pkg.path, clientSources, strings.TrimPrefix(pkg.path, "bridge/"))
 	}
 	root, err := os.OpenRoot(filepath.Join(projectDir, ".kplr"))
 	if err != nil {
-		return clientPackage{}, err
+		return err
 	}
 	defer root.Close()
-	pkg := clientPackage{path: "project/" + driver, entry: "Run"}
-	return pkg, copyClientSources(contextDir, pkg.path, root.FS(), filepath.ToSlash(filepath.Clean(c.ProjectClients[driver])))
+	return copyClientSources(contextDir, pkg.path, root.FS(), filepath.ToSlash(filepath.Clean(c.ProjectClients[driver])))
 }
 
 func copyClientSources(dir, target string, source fs.FS, sourceDir string) error {

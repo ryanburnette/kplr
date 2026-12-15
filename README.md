@@ -162,7 +162,7 @@ include the directory and both files in `.dockerignore`.
   endpoint and host credential source. For a host credential helper, set
   `secret_helper` to the executable and `secret` to its lookup name.
 - Enable a service bridge only when the recipe needs it. For example,
-  `bridge/git` accepts an explicit repository and operation policy, and
+  [repository bridges](#repository-bridges) scope access by repository and operation, and
   `bridge/brave-search` supplies `KPLR_BRAVE_SEARCH_URL` and
   `KPLR_BRAVE_SEARCH_TOKEN` to a compatible search client.
 - Each bridge needs distinct endpoint and token environment variables.
@@ -179,6 +179,49 @@ include the directory and both files in `.dockerignore`.
 - Use `kplr skills` to inspect the host catalog. Use
   `kplr skills add <name>` and `kplr skills remove <name>` to edit the
   recipe. Skills mount read-only by default.
+
+### Repository bridges
+
+Select Git transport, GitHub and Gitea independently. Each bridge gets
+its own endpoint, launch token and repository policy. This example adds
+GitHub PR reads to a recipe without granting Git transport. Add these
+entries under `components` and build the guest client into the image.
+
+```json
+{
+  "reviews": {
+    "type": "bridge/gh",
+    "config": {
+      "repositories": [
+        {"host": "github.com", "repo": "owner/project", "allow": ["pr_read"]}
+      ]
+    }
+  },
+  "clients": {
+    "type": "build/bridge-client",
+    "config": {"commands": {"gh": "gh"}}
+  }
+}
+```
+
+| Component | Guest command binding | Repository settings |
+| --- | --- | --- |
+| `bridge/git` | `"git-bridge": "git"` | Set `forge` to `github` or `gitea`, plus `host`, `repo`, `ssh_port` and `allow`. Use `fetch` or `push`. |
+| `bridge/gh` | `"gh": "gh"` | Use `github.com`, a repository slug and an allowlist. |
+| `bridge/tea` | `"tea": "tea"` | Use the Gitea hostname, a repository slug and an allowlist. |
+
+Forge operations are `pr_read`, `pr_write`, `pr_merge`, `issue_read`,
+`issue_write` and `repo_api`. The last grants broader repository API
+access, including writes. Both clients support scoped issue listing and
+creation through the repository issues API. Tea also supports issue
+commands. PR checkout runs Git locally and needs separate fetch access.
+
+Existing recipes that grant forge operations through `bridge/git` still
+work. To migrate one forge, move all its forge operations into the new
+component, remove any empty Git entries and update the guest command
+binding in the same change. Keep other commands in the map. Check
+`kplr inspect` and rebuild with `kplr run --build`. A recipe cannot
+grant access to the same forge through both policies.
 
 ### Run the Pi coding harness
 
