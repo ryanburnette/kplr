@@ -19,7 +19,7 @@ func Status(output io.Writer, label, message string) error {
 	if label == "error" {
 		color = lipgloss.Color("1")
 	}
-	_, err := fmt.Fprintf(output, statusLine, style.Render("kplr"), style.Foreground(color).Render(label), displayText(message))
+	_, err := fmt.Fprintf(output, statusLine, style.Render(".kplr"), style.Foreground(color).Render(label), displayText(message))
 	return err
 }
 
@@ -65,7 +65,7 @@ func (t *Table) Write(output io.Writer, command, location string, headers ...str
 	for i, line := range lines {
 		lines[i] = strings.TrimRight(line, " ")
 	}
-	_, err := fmt.Fprintf(output, "%s  %s\n\n%s\n", accent.Render("kplr "+command), displayText(location), strings.Join(lines, "\n"))
+	_, err := fmt.Fprintf(output, "%s  %s\n\n%s\n", accent.Render(".kplr "+command), displayText(location), strings.Join(lines, "\n"))
 	return err
 }
 

@@ -21,7 +21,7 @@ case "${KPLR_CODEX_INFERENCE:-bridge}" in
          -c 'cli_auth_credentials_store="ephemeral"' \
          -c 'model_provider="kplr"' \
          -c "model=\"${KPLR_INFERENCE_MODEL:?Start Codex with kplr run}\"" \
-         -c 'model_providers.kplr.name="kplr inference bridge"' \
+         -c 'model_providers.kplr.name=".kplr inference bridge"' \
          -c "model_providers.kplr.base_url=\"${KPLR_INFERENCE_URL:?Start Codex with kplr run}\"" \
          -c 'model_providers.kplr.env_key="KPLR_INFERENCE_TOKEN"' "$@"
       ;;

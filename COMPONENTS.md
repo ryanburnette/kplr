@@ -2,7 +2,7 @@
 
 ## Glossary
 
-| Term | Meaning in kplr |
+| Term | Meaning in `.kplr` |
 | --- | --- |
 | Recipe | A project's selection of components and their settings. Each recipe selects one runtime. |
 | Manifest | The file that records the recipe at `.kplr/config.json`. |
@@ -26,7 +26,7 @@ A surface describes what the workload can access. A bridge provides a host-backe
 
 ## Roles
 
-The kplr core reads the recipe, validates the composition, and coordinates preparation, launch, and cleanup. Built-in implementations form a standard library. Project implementations should be able to satisfy the same contracts at the boundaries the core exposes.
+The `.kplr` core reads the recipe, validates the composition, and coordinates preparation, launch, and cleanup. Built-in implementations form a standard library. Project implementations should be able to satisfy the same contracts at the boundaries the core exposes.
 
 | Role | Owns | Current implementation |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ The kplr core reads the recipe, validates the composition, and coordinates prepa
 
 A component can provide more than one role. Separate implementations when there is an independent choice worth making. Both runtimes apply their own sandbox policy through the same runtime interface.
 
-The Chat Completions bridge uses HTTPS by default. Set `allow_http: true` only for a fixed HTTP endpoint on a trusted network. For HTTP, kplr connects directly from the host without an HTTP proxy. The upstream bearer token travels over that connection.
+The Chat Completions bridge uses HTTPS by default. Set `allow_http: true` only for a fixed HTTP endpoint on a trusted network. For HTTP, `.kplr` connects directly from the host without an HTTP proxy. The upstream bearer token travels over that connection.
 
 ## Current code map
 
@@ -64,7 +64,7 @@ Both the built-in Codex component and the project launcher component implement t
 }
 ```
 
-`inspect` reports the declared path without reading or running the launcher. At launch, kplr reads a regular file beneath `.kplr` and copies it into the build context. The runtime retains ownership of the sandbox. A launcher obtains any bridge connection or inference settings through the Compose service environment.
+`inspect` reports the declared path without reading or running the launcher. At launch, `.kplr` reads a regular file beneath `.kplr` and copies it into the build context. The runtime retains ownership of the sandbox. A launcher obtains any bridge connection or inference settings through the Compose service environment.
 
 ## Guest bridge client contract
 
@@ -74,7 +74,7 @@ guest clients. A project can build the shared executable as `kplr-bridge`
 and invoke it with a subcommand, or install aliases for selected commands.
 The dispatcher itself has no service-specific branches.
 
-A project can add a client without changing kplr. Declare its directory
+A project can add a client without changing `.kplr`. Declare its directory
 relative to `.kplr` in `project_clients`, and bind a command to that client:
 
 ```json
@@ -89,7 +89,7 @@ relative to `.kplr` in `project_clients`, and bind a command to that client:
 
 The selected directory supplies a standalone Go package with
 `Run(command string, args []string) error` and standard-library imports.
-kplr stages only the selected packages. This contract adds guest command
+`.kplr` stages only the selected packages. This contract adds guest command
 implementations. Any host-side service access still requires a separately
 configured bridge.
 

@@ -1,6 +1,7 @@
-# kplr
+# `.kplr`
 
-kplr runs an agent in a sandbox configured by its project. A recipe selects
+`.kplr` (pronounced “Kepler”) takes its name from the `.kplr` directory in each project.
+It runs an agent in a project-configured sandbox. A recipe selects
 the runtime, agent launcher, inference route, and resources the agent can
 use. Host bridges give the sandbox access to specific services using the
 host's existing credentials.
@@ -9,11 +10,11 @@ See the [glossary](COMPONENTS.md#glossary) for the terms used in recipes,
 `kplr inspect`, and the component contracts.
 
 The [recipe composition spec](openspec/specs/recipes/spec.md) describes
-which manifests kplr accepts. Propose changes to those rules under
+which manifests `.kplr` accepts. Propose changes to those rules under
 `openspec/changes/`. Run `openspec validate --all --strict` to check the
 specs and `go test ./internal/cli` to check the implementation.
 
-## Use kplr
+## Use `.kplr`
 
 Build and install the CLI with `go install ./cmd/kplr`. From a project
 containing `.kplr/config.json`, run:
@@ -122,7 +123,7 @@ include the directory and both files in `.dockerignore`.
   a launcher to the image. Install the agent binary and keep its provider,
   plugin, and state configuration in the project.
 - To build with the host Codex version, set `"match_host_version": true`
-  in `agent/codex`. During launch preparation kplr runs `codex --version`
+  in `agent/codex`. During launch preparation `.kplr` runs `codex --version`
   on the host. Map `KPLR_CODEX_VERSION` to the Dockerfile argument used
   to install Codex. For example, Apple Container accepts
   `"build_args": {"CODEX_VERSION": "KPLR_CODEX_VERSION"}`.
@@ -154,7 +155,7 @@ include the directory and both files in `.dockerignore`.
   `kplr skills add <name>` and `kplr skills remove <name>` to edit the
   recipe. Skills mount read-only by default.
 
-## Extend kplr
+## Extend `.kplr`
 
 A component provides a runtime, launcher, inference route, bridge, or
 resource. Implement the role's contract and register a typed configuration
@@ -165,5 +166,5 @@ runtime owns enforcement, process execution, and cleanup.
 Use `build/bridge-client` to bind guest command names to built-in or
 project-supplied clients.
 Use `agent/launcher` for a project-supplied launcher. Built-in component
-implementations are compiled into kplr. See [Component contracts](COMPONENTS.md)
+implementations are compiled into `.kplr`. See [Component contracts](COMPONENTS.md)
 for extension boundaries and the source layout.

@@ -100,7 +100,7 @@ func run(args []string, output io.Writer) error {
 	}
 	directory, err := os.MkdirTemp("", "kplr-runtime-")
 	if err != nil {
-		return fmt.Errorf("create kplr runtime directory: %w", err)
+		return fmt.Errorf("create .kplr runtime directory: %w", err)
 	}
 	defer os.RemoveAll(directory)
 	plan := &launch.Plan{Root: root, Directory: directory, Binary: binary, Environment: make(map[string]string)}

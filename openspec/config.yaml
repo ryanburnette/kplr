@@ -1,6 +1,7 @@
 schema: spec-driven
 
 context: |
-  Use the glossary in COMPONENTS.md for kplr terminology.
+  Write the project name as `.kplr` and the executable as `kplr`.
+  Use the glossary in COMPONENTS.md for terminology.
   Keep inspection safe for untrusted manifests and reusable credentials on the host.
   Preserve existing recipes when changing composition.
