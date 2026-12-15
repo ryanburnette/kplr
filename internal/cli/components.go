@@ -89,9 +89,9 @@ var componentTypes = map[string]componentType{
 	"bridge/brave-search":     bridgeType(configureBraveSearch, launch.BridgeWorker{Worker: "brave-search-serve", TokenEnv: "KPLR_BRAVE_SEARCH_TOKEN", EndpointEnv: "KPLR_BRAVE_SEARCH_URL", Prefix: "http://", Suffix: ""}, serveBraveSearch),
 	"build/codex-version":     componentConfig(configureCodexVersion),
 	"build/bridge-client":     componentConfig(configureBridgeClient),
-	"bridge/git": bridgeType(configureGit, launch.BridgeWorker{Worker: "bridge-serve", TokenEnv: "KPLR_GIT_BRIDGE_TOKEN", EndpointEnv: "KPLR_GIT_BRIDGE", Prefix: "", Suffix: ""}, func() error {
-		return gitbridge.Run("git-bridge", []string{"serve"})
-	}),
+	"bridge/git":              repositoryBridge(gitbridge.Git, "bridge-serve"),
+	"bridge/gh":               repositoryBridge(gitbridge.GH, "gh-serve"),
+	"bridge/tea":              repositoryBridge(gitbridge.Tea, "tea-serve"),
 	"bridge/codex-inference": bridgeType(configureCodex, launch.BridgeWorker{Worker: "inference-serve", TokenEnv: "KPLR_INFERENCE_TOKEN", EndpointEnv: "KPLR_INFERENCE_URL", Prefix: "http://", Suffix: "/v1"}, func() error {
 		return inference.Serve(os.Getenv("KPLR_INFERENCE_MODEL"), os.Getenv("KPLR_INFERENCE_TOKEN"), os.Getenv("KPLR_CODEX_AUTH"))
 	}),
@@ -177,6 +177,7 @@ func readRecipe(root string) (projectRecipe, error) {
 	}
 	var project projectRecipe
 	var matchHostVersion bool
+	var gitRepos []gitbridge.Repository
 	bridgeEnv := make(map[string]string)
 	seen := make(map[string]string)
 	outputs := make(map[string]string)
@@ -198,6 +199,11 @@ func readRecipe(root string) (projectRecipe, error) {
 		}
 		if agent, ok := instance.(codexAgentConfig); ok {
 			matchHostVersion = agent.MatchHostVersion
+		}
+		if worker, ok := instance.(workerComponent); ok {
+			if config, ok := worker.component.(repositoryConfig); ok && config.service == gitbridge.Git {
+				gitRepos = config.Repositories
+			}
 		}
 		endpoint := entry.bridge.EndpointEnv
 		if chrome, ok := instance.(chromeConfig); ok {
@@ -228,6 +234,11 @@ func readRecipe(root string) (projectRecipe, error) {
 		}
 		seen[spec.Type] = name
 		project.components = append(project.components, recipeComponent{name, instance})
+	}
+	for _, r := range gitRepos {
+		if legacy := r.LegacyService(); legacy != "" && seen["bridge/"+string(legacy)] != "" {
+			return projectRecipe{}, fmt.Errorf("move all %s operations from bridge/git to bridge/%s", r.Forge, legacy)
+		}
 	}
 	if matchHostVersion && seen["build/codex-version"] != "" {
 		return projectRecipe{}, errors.New("use either agent/codex match_host_version or build/codex-version")

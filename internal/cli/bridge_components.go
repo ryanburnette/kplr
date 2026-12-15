@@ -13,40 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ryanburnette/kplr/bridge/git"
 	"github.com/ryanburnette/kplr/bridge/inference"
 	"github.com/ryanburnette/kplr/internal/launch"
 	"github.com/ryanburnette/kplr/internal/terminal"
 )
-
-type gitBridgeConfig struct {
-	Repositories []gitbridge.Repository `json:"repositories"`
-}
-
-func configureGit(c gitBridgeConfig) (component, error) {
-	if err := gitbridge.ValidateRepositories(c.Repositories); err != nil {
-		return nil, err
-	}
-	return c, nil
-}
-func (c gitBridgeConfig) Inspect(w *terminal.Table, _ string) {
-	for _, r := range c.Repositories {
-		w.AddRow("Git bridge", "declared", fmt.Sprintf("%q (%s, SSH port %d): %s", r.Host+"/"+r.Repo, r.Forge, r.SSHPort, strings.Join(r.Allow, ", ")))
-	}
-}
-func (c gitBridgeConfig) Prepare(p *launch.Plan) error {
-	// The server requires an array even for an empty repository allowlist.
-	if c.Repositories == nil {
-		c.Repositories = []gitbridge.Repository{}
-	}
-	data, err := json.Marshal(c.Repositories)
-	if err != nil {
-		return fmt.Errorf("encode Git repository policy: %w", err)
-	}
-	p.Environment["KPLR_GIT_REPOSITORIES"] = string(data)
-
-	return nil
-}
 
 type inferenceConfig struct {
 	Model string `json:"model"`
