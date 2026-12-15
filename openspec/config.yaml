@@ -5,3 +5,5 @@ context: |
   Use the glossary in COMPONENTS.md for terminology.
   Keep inspection safe for untrusted manifests and reusable credentials on the host.
   Preserve existing recipes when changing composition.
+  Design every public CLI operation for noninteractive agent use.
+  Describe discovery, structured results, side effects and recovery in CLI proposals.
