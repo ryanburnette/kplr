@@ -1,0 +1,6 @@
+schema: spec-driven
+
+context: |
+  Use the glossary in COMPONENTS.md for kplr terminology.
+  Keep inspection safe for untrusted manifests and reusable credentials on the host.
+  Preserve existing recipes when changing composition.

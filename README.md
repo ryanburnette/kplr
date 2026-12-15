@@ -8,6 +8,11 @@ host's existing credentials.
 See the [glossary](COMPONENTS.md#glossary) for the terms used in recipes,
 `kplr inspect`, and the component contracts.
 
+The [recipe composition spec](openspec/specs/recipes/spec.md) describes
+which manifests kplr accepts. Propose changes to those rules under
+`openspec/changes/`. Run `openspec validate --all --strict` to check the
+specs and `go test ./internal/cli` to check the implementation.
+
 ## Use kplr
 
 Build and install the CLI with `go install ./cmd/kplr`. From a project

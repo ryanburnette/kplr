@@ -94,3 +94,47 @@ func TestBridgeDeclarations(t *testing.T) {
 		}
 	}
 }
+
+func TestRecipeComposition(t *testing.T) {
+	const runtime = `"dev.vm-1":{"type":"runtime/apple-container","config":{"image":"test","dockerfile":"Dockerfile","command":["/bin/sh"]}}`
+	const colima = `"other":{"type":"runtime/colima-compose","config":{"firewall":{"firewall_table":"test","bridge_interface":"br-test"}}}`
+	const codex = `"codex":{"type":"agent/codex","config":{"inference":"native"}}`
+	const launcher = `"custom":{"type":"agent/launcher","config":{"launcher":"local.sh"}}`
+	recipe := func(entries ...string) string {
+		return `{"version":5,"components":{` + strings.Join(entries, ",") + `}}`
+	}
+	for _, tc := range []struct{ name, manifest, want string }{
+		{"runtime only", recipe(runtime), ""},
+		{"missing runtime", recipe(codex), "requires a runtime"},
+		{"two runtimes", recipe(runtime, colima), "exactly one runtime"},
+		{"unsupported version", `{"version":6}`, "unsupported manifest version 6"},
+		{"missing version", `{}`, "unsupported manifest version"},
+		{"unknown manifest field", `{"version":5,"extra":true}`, "unknown field"},
+		{"invalid name", recipe(strings.Replace(runtime, "dev.vm-1", "dev/vm", 1)), "invalid component name"},
+		{"missing config", recipe(runtime, `"agent":{"type":"agent/codex"}`), "expected a JSON object"},
+		{"array config", recipe(runtime, `"agent":{"type":"agent/codex","config":[]}`), "expected a JSON object"},
+		{"distinct slots", recipe(runtime, codex, `"other":{"type":"agent/opencode","config":{}}`), ""},
+		{"default slot conflict", recipe(runtime, codex, launcher), `both provide agent launcher slot "default"`},
+		{"invalid slot", recipe(runtime, `"other":{"type":"agent/launcher","config":{"launcher":"other.sh","slot":"2nd"}}`), "launcher slot requires"},
+		{"repeated type", recipe(runtime, launcher, `"other":{"type":"agent/launcher","config":{"launcher":"other.sh","slot":"other"}}`), `both use "agent/launcher"`},
+		{"version without adapter", recipe(runtime, `"version":{"type":"build/codex-version","config":{}}`), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.Mkdir(filepath.Join(root, ".kplr"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, ".kplr", "config.json"), []byte(tc.manifest), 0600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := readRecipe(root)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
